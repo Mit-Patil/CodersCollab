@@ -29,4 +29,14 @@ public class CommentResponse {
     private boolean liked;
     private long likeCount;
     private List<CommentResponse> replies;
+    
+    
+    private Long postId;
+    private String postContent;
+    private String postUsername;
+    private String postType;
+    private String postLanguage;
+    private java.time.LocalDateTime postCreatedAt;
+    private String postProfilePictureUrl;
+
 }

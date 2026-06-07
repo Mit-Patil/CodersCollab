@@ -33,6 +33,9 @@ public class LikeCommentService {
     private final UserProfileRepository userProfileRepository;
     private final JwtUtil jwtUtil;
     private final CommentLikeRepository commentLikeRepository;
+    private final NotificationService notificationService;
+    private final NotificationRepository notificationRepository;
+
     
     private User getUserFromToken(String token) {
         String email = jwtUtil.extractEmail(token.substring(7));
@@ -47,28 +50,35 @@ public class LikeCommentService {
 
     // ── Likes ──────────────────────────────────────────
 
-    public boolean toggleLike(String token, Long postId) {
+    public Map<String, Object> toggleLike(String token, Long postId) {
         User user = getUserFromToken(token);
         Post post = getPost(postId);
 
         boolean alreadyLiked = likeRepository
-                .existsByUserIdAndPostId(user.getId(), postId);
+            .existsByUserIdAndPostId(user.getId(), postId);
 
         if (alreadyLiked) {
-            likeRepository.deleteByUserIdAndPostId(user.getId(), postId);
-            post.setLikesCount(Math.max(0, post.getLikesCount() - 1));
+            likeRepository.deleteByUserIdAndPostId(
+                user.getId(), postId);
+            post.setLikesCount(Math.max(0,
+                post.getLikesCount() - 1));
+            postRepository.save(post);
+            notificationService.deleteLikeNotification(user, post);
+            return Map.of("liked", false,
+                "likesCount", post.getLikesCount());
         } else {
             Like like = Like.builder()
-                    .user(user)
-                    .post(post)
-                    .createdAt(LocalDateTime.now())
-                    .build();
+                .user(user)
+                .post(post)
+                .createdAt(LocalDateTime.now())
+                .build();
             likeRepository.save(like);
             post.setLikesCount(post.getLikesCount() + 1);
+            postRepository.save(post);
+            notificationService.createLikeNotification(user, post);
+            return Map.of("liked", true,
+                "likesCount", post.getLikesCount());
         }
-
-        postRepository.save(post);
-        return !alreadyLiked;
     }
 
     public boolean isLiked(String token, Long postId) {
@@ -82,15 +92,14 @@ public class LikeCommentService {
 
     // ── Comments ───────────────────────────────────────
 
-   public CommentResponse addComment(String token, Long postId,
+    public CommentResponse addComment(String token, Long postId,
         String content, Long parentId) {
         User user = getUserFromToken(token);
         Post post = getPost(postId);
 
         Comment parent = null;
         if (parentId != null) {
-            parent = commentRepository.findById(parentId)
-                    .orElse(null);
+            parent = commentRepository.findById(parentId).orElse(null);
         }
 
         Comment comment = Comment.builder()
@@ -102,6 +111,21 @@ public class LikeCommentService {
                 .build();
 
         commentRepository.save(comment);
+
+        if (parentId != null) {
+            Comment parentComment = commentRepository
+                .findById(parentId).orElse(null);
+            if (parentComment != null) {
+                notificationService.createReplyNotification(
+                    user, parentComment, content);
+            }
+        } else {
+            notificationService.createCommentNotification(
+                user, post, content);
+        }
+        
+        postRepository.save(post);
+
         return mapToCommentResponse(comment, user, token);
     }
 
@@ -111,6 +135,33 @@ public class LikeCommentService {
                 .stream()
                 .map(c -> mapToCommentResponse(c, c.getUser(), token))
                 .collect(Collectors.toList());
+    }
+    
+    public List<CommentResponse> getMyComments(String token) {
+        // Use getUserFromToken not a different method
+        User user = getUserFromToken(token);
+
+        // findByUserOrderByCreatedAtDesc not findBySenderOrderByCreatedAtDesc
+        return commentRepository.findByUserOrderByCreatedAtDesc(user)
+            .stream()
+            .map(c -> {
+                CommentResponse r = mapToCommentResponse(c, c.getUser(), token);
+                // post fields — use getUser() not getAuthor()
+                Post post = c.getPost();
+                r.setPostId(post.getId());
+                r.setPostContent(post.getContent());
+                r.setPostUsername(post.getUser().getUsername());
+                r.setPostType(post.getPostType());
+                r.setPostLanguage(post.getLanguage());
+                r.setPostCreatedAt(post.getCreatedAt());
+                // get post author profile picture
+                UserProfile postAuthorProfile = userProfileRepository
+                    .findByUserId(post.getUser().getId())
+                    .orElse(new UserProfile());
+                r.setPostProfilePictureUrl(postAuthorProfile.getProfilePictureUrl());
+                return r;
+            })
+            .collect(Collectors.toList());
     }
     
     public Map<String, Object> toggleCommentLike(String token,
@@ -146,11 +197,21 @@ public class LikeCommentService {
     public void deleteComment(String token, Long commentId) {
         User user = getUserFromToken(token);
         Comment comment = commentRepository.findById(commentId)
-                .orElseThrow(() ->
-                        new RuntimeException("Comment not found"));
+                .orElseThrow(() -> new RuntimeException("Comment not found"));
         if (!comment.getUser().getId().equals(user.getId())) {
             throw new RuntimeException("Not authorized");
         }
+
+        // FIX: decrement post comment count
+        Post post = comment.getPost();
+        postRepository.save(post);
+
+        notificationRepository
+        .deleteByRecipientAndActorAndTypeAndPost(
+            comment.getPost().getUser(),
+            comment.getUser(),
+            "COMMENT",
+            comment.getPost());
         commentRepository.delete(comment);
     }
 

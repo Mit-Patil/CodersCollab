@@ -14,7 +14,7 @@ export const toggleLike = async (token, postId) => {
 
 export const getLikeStatus = async (token, postId) => {
     const response = await axios.get(
-        `${BASE_URL}/${postId}/like/status`, getAuthHeader(token));
+        `${BASE_URL}/${postId}/like-status`, getAuthHeader(token));
     return response.data;
 };
 

@@ -3,57 +3,11 @@ import { useAuth } from '../../context/AuthContext';
 import { followUser, unfollowUser,
     getFollowers, getFollowing } from '../../api/followerApi';
 import * as M from '../../styles/mixins';
+import ConfirmModal from './ConfirmModal';
+
 
 const BASE = 'http://localhost:8080';
 
-const ConfirmModal = ({ username, onConfirm, onCancel }) => (
-    <div style={{
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        zIndex: 1100, backdropFilter: 'blur(6px)'
-    }} onClick={onCancel}>
-        <div style={{
-            background: 'var(--modal-bg)', border: '1px solid var(--border)',
-            borderRadius: 'var(--radius-lg)', padding: '2rem',
-            width: '90%', maxWidth: '320px', textAlign: 'center'
-        }} onClick={e => e.stopPropagation()}>
-            <div style={{
-                width: '56px', height: '56px',
-                background: 'var(--danger-bg)', borderRadius: '50%',
-                margin: '0 auto 1rem', display: 'flex',
-                alignItems: 'center', justifyContent: 'center', fontSize: '24px'
-            }}>👤</div>
-            <h3 style={{ margin: '0 0 8px', fontSize: '17px',
-                fontWeight: '700', color: 'var(--text-primary)' }}>
-                Unfollow @{username}?
-            </h3>
-            <p style={{ margin: '0 0 1.5rem', fontSize: '13px',
-                color: 'var(--text-muted)', lineHeight: '1.5' }}>
-                Their posts will no longer appear in your feed.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <button onClick={onConfirm} className="btn-danger btn-full"
-                    style={{ fontSize: '14px', fontWeight: '600', padding: '11px' }}>
-                    Unfollow
-                </button>
-                <button onClick={onCancel} className="btn-secondary btn-full"
-                    style={{ fontSize: '14px', padding: '11px' }}>
-                    Cancel
-                </button>
-            </div>
-        </div>
-    </div>
-);
-
-/**
- * Props:
- *   type          — 'followers' | 'following'
- *   userId        — numeric id of the profile being viewed
- *   onClose       — close handler
- *   onCountChange — optional (delta) => void
- *                   called with +1 (followed) or -1 (unfollowed)
- *                   so parents can update their counts instantly
- */
 const FollowListModal = ({ type, userId, onClose, onCountChange }) => {
     const { token, user } = useAuth();
     const title = type === 'followers' ? 'Followers' : 'Following';
@@ -278,12 +232,17 @@ const FollowListModal = ({ type, userId, onClose, onCountChange }) => {
                 </div>
             </div>
 
-            {confirmUnfollow && (
-                <ConfirmModal
-                    username={confirmUnfollow.username}
-                    onConfirm={doUnfollow}
-                    onCancel={() => setConfirmUnfollow(null)} />
-            )}
+        <ConfirmModal
+            show={!!confirmUnfollow}
+            icon="👤"
+            iconBg="var(--danger-bg)"
+            title={`Unfollow @${confirmUnfollow?.username}?`}
+            message="Their posts will no longer appear in your feed."
+            confirmLabel="Unfollow"
+            confirmClass="btn-danger"
+            onConfirm={doUnfollow}
+            onCancel={() => setConfirmUnfollow(null)}
+        />
         </>
     );
 };

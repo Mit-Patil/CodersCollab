@@ -12,9 +12,12 @@
 package com.coderscollab.coderscollab_backend.repository;
 
 import com.coderscollab.coderscollab_backend.entity.Like;
+import com.coderscollab.coderscollab_backend.entity.User;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
 
 public interface LikeRepository extends JpaRepository<Like, Long> {
 
@@ -23,7 +26,12 @@ public interface LikeRepository extends JpaRepository<Like, Long> {
     boolean existsByUserIdAndPostId(Long userId, Long postId);
 
     long countByPostId(Long postId);
+    List<Like> findByUser(User user);
 
     @Transactional
     void deleteByUserIdAndPostId(Long userId, Long postId);
+    
+    @Modifying
+    @Transactional
+    void deleteByPostId(Long postId);
 }

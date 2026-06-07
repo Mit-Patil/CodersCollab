@@ -29,25 +29,38 @@ public class LikeCommentController {
     // ── Likes ──────────────────────────────────────────
 
     @PostMapping("/{postId}/like")
-    public ResponseEntity<Map<String, Object>> toggleLike(
+    public ResponseEntity<?> toggleLike(
             @RequestHeader("Authorization") String token,
             @PathVariable Long postId) {
-        boolean liked = likeCommentService.toggleLike(token, postId);
-        long count = likeCommentService.getLikeCount(postId);
-        return ResponseEntity.ok(Map.of(
-                "liked", liked,
-                "likesCount", count));
+        try {
+            return ResponseEntity.ok(
+                likeCommentService.toggleLike(token, postId));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
     }
 
-    @GetMapping("/{postId}/like/status")
-    public ResponseEntity<Map<String, Object>> getLikeStatus(
+    @GetMapping("/{postId}/like-status")
+    public ResponseEntity<?> getLikeStatus(
             @RequestHeader("Authorization") String token,
             @PathVariable Long postId) {
-        boolean liked = likeCommentService.isLiked(token, postId);
-        long count = likeCommentService.getLikeCount(postId);
-        return ResponseEntity.ok(Map.of(
-                "liked", liked,
-                "likesCount", count));
+        try {
+            boolean liked = likeCommentService.isLiked(token, postId);
+            long count = likeCommentService.getLikeCount(postId);
+            return ResponseEntity.ok(
+                Map.of("liked", liked, "likesCount", count));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/comments/my")
+    public ResponseEntity<List<CommentResponse>> getMyComments(
+            @RequestHeader("Authorization") String token) {
+        return ResponseEntity.ok(
+            likeCommentService.getMyComments(token));
     }
 
     // ── Comments ───────────────────────────────────────
@@ -71,6 +84,14 @@ public class LikeCommentController {
             @PathVariable Long postId) {
         return ResponseEntity.ok(
                 likeCommentService.getComments(postId, token));
+    }
+    
+    @GetMapping("/{postId}/comment-count")
+    public ResponseEntity<?> getCommentCount(
+            @PathVariable Long postId) {
+        return ResponseEntity.ok(
+            Map.of("count",
+                likeCommentService.getCommentCount(postId)));
     }
 
     @PostMapping("/comments/{commentId}/like")

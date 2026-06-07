@@ -3,6 +3,9 @@ import { useAuth } from '../../context/AuthContext';
 import { addComment, toggleCommentLike,
     deleteComment } from '../../api/likeCommentApi';
 import * as M from '../../styles/mixins';
+import ConfirmModal from '../common/ConfirmModal';
+import Portal from '../../utils/Portal';
+import ReportModal from './ReportModal';
 
 const BASE = 'http://localhost:8080';
 
@@ -15,7 +18,7 @@ const timeAgo = (d) => {
     return `${Math.floor(s/86400)}d ago`;
 };
 
-const CommentItem = ({ comment, postId, onDelete, isReply = false }) => {
+const CommentItem = ({ comment, postId, onDelete, onReplyAdded, onReplyDeleted, isReply = false }) => {
     const { token, user } = useAuth();
     const [liked, setLiked] = useState(comment.liked || false);
     const [likeCount, setLikeCount] = useState(comment.likeCount || 0);
@@ -24,6 +27,8 @@ const CommentItem = ({ comment, postId, onDelete, isReply = false }) => {
     const [replyLoading, setReplyLoading] = useState(false);
     const [replies, setReplies] = useState(comment.replies || []);
     const [showReplies, setShowReplies] = useState(false);
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [showReportComment, setShowReportComment] = useState(false);
 
     const avatarUrl = comment.profilePictureUrl
         ? `${BASE}${comment.profilePictureUrl}` : null;
@@ -46,12 +51,18 @@ const CommentItem = ({ comment, postId, onDelete, isReply = false }) => {
                 token, postId, replyText, comment.id);
             setReplies(p => [...p, r]);
             setReplyText('');
+            onReplyAdded?.();
             setShowReplyInput(false);
             setShowReplies(true);
         } finally { setReplyLoading(false); }
     };
 
-    const handleDelete = async () => {
+    const handleDelete = () => {
+        setShowDeleteConfirm(true);
+    };
+
+    const confirmDelete = async () => {
+        setShowDeleteConfirm(false);
         try {
             await deleteComment(token, comment.id);
             onDelete(comment.id);
@@ -167,6 +178,15 @@ const CommentItem = ({ comment, postId, onDelete, isReply = false }) => {
                             delete
                         </button>
                     )}
+                    {!isOwner && (
+                        <button
+                            onClick={() => setShowReportComment(true)}
+                            className="btn-icon"
+                            style={{ fontSize: '11px', color: 'var(--text-muted)',
+                                marginLeft: isOwner ? '0' : 'auto' }}>
+                            🚩 Report
+                        </button>
+                    )}
                 </div>
 
                 {/* Reply Input */}
@@ -203,13 +223,39 @@ const CommentItem = ({ comment, postId, onDelete, isReply = false }) => {
                                 comment={r}
                                 postId={postId}
                                 isReply={true}
-                                onDelete={id => setReplies(
-                                    p => p.filter(x => x.id !== id)
-                                )} />
+                                onDelete={id => {
+                                    setReplies(p => p.filter(x => x.id !== id));
+                                    onReplyDeleted?.(); // ← bubble up to PostCard
+                                }} />
                         ))}
                     </div>
                 )}
             </div>
+
+            {showDeleteConfirm && (
+                <Portal>
+                    <ConfirmModal
+                        show={showDeleteConfirm}
+                        icon="🗑️"
+                        iconBg="var(--danger-bg)"
+                        title="Delete Comment?"
+                        message="This will permanently delete your comment."
+                        confirmLabel="Delete"
+                        confirmClass="btn-danger"
+                        onConfirm={confirmDelete}
+                        onCancel={() => setShowDeleteConfirm(false)}
+                    />
+                </Portal>
+            )}
+
+            {showReportComment && (
+                <Portal>
+                    <ReportModal
+                        reportedCommentId={comment.id}
+                        onClose={() => setShowReportComment(false)} />
+                </Portal>
+            )}
+            
         </div>
     );
 };

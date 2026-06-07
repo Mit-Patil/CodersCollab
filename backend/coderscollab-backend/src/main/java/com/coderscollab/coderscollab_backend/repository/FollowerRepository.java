@@ -15,6 +15,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface FollowerRepository extends JpaRepository<Follower, Long> {
 
@@ -40,5 +43,15 @@ public interface FollowerRepository extends JpaRepository<Follower, Long> {
     long countByFollowerIdAndStatus(Long followerId, String status);
     long countByFollowingIdAndStatus(Long followingId, String status);
     
+    
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM Follower f WHERE f.follower.id = :userId")
+    void deleteByFollowerId(@Param("userId") Long userId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM Follower f WHERE f.following.id = :userId")
+    void deleteByFollowingId(@Param("userId") Long userId);
     
 }

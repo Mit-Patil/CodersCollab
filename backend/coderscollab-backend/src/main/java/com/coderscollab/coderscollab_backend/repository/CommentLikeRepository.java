@@ -11,6 +11,7 @@ package com.coderscollab.coderscollab_backend.repository;
 
 import com.coderscollab.coderscollab_backend.entity.CommentLike;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface CommentLikeRepository
@@ -22,4 +23,7 @@ public interface CommentLikeRepository
 
     @Transactional
     void deleteByUserIdAndCommentId(Long userId, Long commentId);
+    
+    @Modifying @Transactional
+    void deleteByCommentId(Long commentId);
 }
