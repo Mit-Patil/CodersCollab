@@ -1,0 +1,63 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
+
+/**
+ *
+ * @author Mit
+ */
+package com.coderscollab.coderscollab_backend.security;
+
+import com.coderscollab.coderscollab_backend.entity.User;
+import com.coderscollab.coderscollab_backend.repository.UserRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+
+@Component
+@RequiredArgsConstructor
+public class OAuth2SuccessHandler
+        extends SimpleUrlAuthenticationSuccessHandler {
+
+    private final JwtUtil jwtUtil;
+    private final UserRepository userRepository;
+
+    @Override
+    public void onAuthenticationSuccess(HttpServletRequest request,
+            HttpServletResponse response, Authentication authentication)
+            throws IOException {
+
+        OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
+
+        String email = oAuth2User.getAttribute("email");
+        if (email == null) {
+            Object id = oAuth2User.getAttribute("id");
+            email = id + "@github.oauth";
+        }
+
+        // FIX: don't use orElseThrow with lambda in IOException context
+        final String finalEmail = email;
+        java.util.Optional<User> userOpt = userRepository.findByEmail(finalEmail);
+
+        if (userOpt.isEmpty()) {
+            response.sendRedirect("http://localhost:3000/login?error=user_not_found");
+            return;
+        }
+
+        User user = userOpt.get();
+        String token = jwtUtil.generateToken(user.getEmail());
+
+        String redirectUrl = Boolean.FALSE.equals(user.getUsernameSet())
+            ? "http://localhost:3000/complete-profile?token=" + token
+            : "http://localhost:3000/home?token=" + token;
+
+        getRedirectStrategy().sendRedirect(request, response, redirectUrl);
+    }
+}

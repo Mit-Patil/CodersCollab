@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { registerUser, loginUser } from '../../api/authApi';
 import { validators } from '../../utils/validators';
+import ConfirmModal from '../common/ConfirmModal';
 
 const CODE_SYMBOLS = [
     'const', 'let', '{ }', '()=>', '</>', 'git',
@@ -46,12 +47,38 @@ const AuthPage = ({ initialTab = 'login' }) => {
     const [tab, setTab] = useState(initialTab);
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
     const [serverError, setServerError] = useState('');
+    const [banInfo, setBanInfo] = useState(null);
+    const [usernameAvailable, setUsernameAvailable] = useState(null);
+    const [usernameChecking, setUsernameChecking] = useState(false);
+
+    const [showBanAppeal, setShowBanAppeal] = useState(false);
+    const [appealText, setAppealText] = useState('');
+    const [appealSending, setAppealSending] = useState(false);
+    const [appealSent, setAppealSent] = useState(false);
+    const [bannedUserId, setBannedUserId] = useState(null);
 
     const [loginForm, setLoginForm] = useState({
         email: '', password: '' });
     const [registerForm, setRegisterForm] = useState({
         username: '', email: '', password: '' });
+
+        useEffect(() => {
+            const username = registerForm.username;
+            if (username.length < 3) { setUsernameAvailable(null); return; }
+            setUsernameChecking(true);
+            const t = setTimeout(async () => {
+                try {
+                    const r = await fetch(
+                        `http://localhost:8080/api/auth/check-username?username=${username}`);
+                    const d = await r.json();
+                    setUsernameAvailable(d.available);
+                } catch { setUsernameAvailable(null); }
+                finally { setUsernameChecking(false); }
+            }, 500);
+            return () => clearTimeout(t);
+        }, [registerForm.username]);
 
     const validateLogin = () => {
         const e = {};
@@ -81,11 +108,37 @@ const AuthPage = ({ initialTab = 'login' }) => {
         try {
             const data = await loginUser(loginForm);
             login({ id: data.id, username: data.username,
-                email: data.email }, data.token);
+                email: data.email,role: data.role }, data.token);
             window.location.href = '/home';
         } catch (err) {
-            setServerError('Invalid email or password');
-        } finally {
+            const msg = err.response?.data?.message || '';
+            if (msg.startsWith('BANNED:')) {
+                const afterBanned = msg.substring(7);
+                const typeEnd = afterBanned.indexOf(':');
+                const banType = afterBanned.substring(0, typeEnd);
+                const rest = afterBanned.substring(typeEnd + 1);
+
+                // Extract userId (always at end: ":userid:123")
+                const userIdMatch = rest.match(/:userid:(\d+)$/);
+                const userId = userIdMatch ? parseInt(userIdMatch[1]) : null;
+                const restWithoutId = rest.replace(/:userid:\d+$/, '');
+
+                if (banType === 'permanent') {
+                    setBanInfo({ type: 'permanent', until: null,
+                        reason: restWithoutId });
+                    setBannedUserId(userId);
+                } else {
+                    const banUntil = restWithoutId.substring(0, 19);
+                    const banReason = restWithoutId.substring(20)
+                        .replace(/:userid:\d+$/, '');
+                    setBanInfo({ type: 'temporary',
+                        until: banUntil, reason: banReason });
+                    setBannedUserId(userId);
+                }
+            } else {
+                setServerError('Invalid email or password');
+            }
+        }finally {
             setLoading(false);
         }
     };
@@ -100,10 +153,10 @@ const AuthPage = ({ initialTab = 'login' }) => {
             login({ id: data.id, username: data.username,
                 email: data.email }, data.token);
             window.location.href = '/home';
-        } catch (err) {
-            setServerError(err.response?.data?.message
-                || 'Registration failed');
-        } finally {
+            } catch (e) {
+                const msg = e.response?.data?.message || 'Registration failed';
+                setServerError(msg);
+            } finally {
             setLoading(false);
         }
     };
@@ -410,6 +463,58 @@ const AuthPage = ({ initialTab = 'login' }) => {
                             ))}
                         </div>
 
+                        {/* OAuth Buttons */}
+                        <div style={{ marginBottom: '1.5rem' }}>
+                            <a href="http://localhost:8080/oauth2/authorization/github"
+                                style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    gap: '10px', width: '100%', padding: '11px',
+                                    border: '1px solid var(--border)', borderRadius: 'var(--radius-md)',
+                                    background: 'var(--card-bg-solid)', color: 'var(--text-primary)',
+                                    textDecoration: 'none', fontSize: '14px', fontWeight: '600',
+                                    marginBottom: '10px', transition: 'background 0.15s',
+                                }}
+                                onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                onMouseOut={e => e.currentTarget.style.background = 'var(--card-bg-solid)'}>
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+                                </svg>
+                                Continue with GitHub
+                            </a>
+
+                            <a href="http://localhost:8080/oauth2/authorization/google"
+                                style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    gap: '10px', width: '100%', padding: '11px',
+                                    border: '1px solid var(--border)', borderRadius: 'var(--radius-md)',
+                                    background: 'var(--card-bg-solid)', color: 'var(--text-primary)',
+                                    textDecoration: 'none', fontSize: '14px', fontWeight: '600',
+                                    transition: 'background 0.15s',
+                                }}
+                                onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                onMouseOut={e => e.currentTarget.style.background = 'var(--card-bg-solid)'}>
+                                <svg width="20" height="20" viewBox="0 0 24 24">
+                                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                                </svg>
+                                Continue with Google
+                            </a>
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ display: 'flex', alignItems: 'center',
+                            gap: '12px', marginBottom: '1.5rem' }}>
+                            <div style={{ flex: 1, height: '1px',
+                                background: 'var(--border)' }}/>
+                            <span style={{ fontSize: '12px', color: 'var(--text-faint)' }}>
+                                or continue with email
+                            </span>
+                            <div style={{ flex: 1, height: '1px',
+                                background: 'var(--border)' }}/>
+                        </div>
+
                         {/* Login Form */}
                         {tab === 'login' && (
                             <div>
@@ -467,6 +572,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
                                             </p>
                                         )}
                                     </div>
+                                    
                                 ))}
 
                                 {serverError && (
@@ -481,6 +587,14 @@ const AuthPage = ({ initialTab = 'login' }) => {
                                     </p>
                                 )}
 
+                                <div style={{ textAlign: 'left', marginTop: '-8px', marginBottom: '12px' }}>
+                                    <span
+                                      onClick={() => window.location.href = '/forgot-password'}
+                                        style={{ fontSize: '12px', color: '#4a9eff',
+                                                cursor: 'pointer', fontWeight: '500' }}>
+                                        Forgot password?
+                                    </span>
+                                </div>
                                 <button className="auth-btn-main"
                                     onClick={handleLogin}
                                     disabled={loading}>
@@ -520,7 +634,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
                                 {[
                                     { key: 'username', label: 'Username',
                                         type: 'text',
-                                        ph: 'cool_dev_42' },
+                                        ph: 'cool_dev_42' },                                   
                                     { key: 'email', label: 'Email',
                                         type: 'email',
                                         ph: 'you@example.com' },
@@ -560,6 +674,15 @@ const AuthPage = ({ initialTab = 'login' }) => {
                                                 e.key === 'Enter'
                                                 && handleRegister()}
                                         />
+                                            {f.key === 'username' && registerForm.username.length >= 3 && (
+                                                <p style={{ fontSize: '11px', margin: '4px 0 0',
+                                                    color: usernameChecking ? 'rgba(255,255,255,0.4)'
+                                                        : usernameAvailable ? '#4ade80' : '#f87171' }}>
+                                                    {usernameChecking ? 'Checking...'
+                                                        : usernameAvailable ? '✓ Available'
+                                                        : '✗ Already taken'}
+                                                </p>
+                                            )}
                                         {errors[f.key] && (
                                             <p style={{ fontSize: '11px',
                                                 color: '#f87171',
@@ -607,6 +730,179 @@ const AuthPage = ({ initialTab = 'login' }) => {
                     </div>
                 </div>
             </div>
+
+            {banInfo && (
+                <ConfirmModal
+                    show={true}
+                    icon="🚫"
+                    iconBg="var(--danger-bg)"
+                    title="Account Suspended"
+                    confirmLabel="OK"
+                    confirmClass="btn-secondary"
+                    onConfirm={() => setBanInfo(null)}
+                    onCancel={() => setBanInfo(null)}>
+                    <div style={{ textAlign: 'center', marginBottom: '16px' }}>
+                        {banInfo.type === 'permanent' ? (
+                            <p style={{ color: 'var(--danger)',
+                                fontSize: '14px', margin: 0 }}>
+                                Your account has been permanently suspended.
+                            </p>
+                        ) : (
+                            <p style={{ color: 'var(--danger)',
+                                fontSize: '14px', margin: 0 }}>
+                                Your account is suspended until{' '}
+                                <strong>
+                                    {new Date(banInfo.until.replace('T', ' '))
+                                        .toLocaleString('en-US', {
+                                            year: 'numeric', month: 'long',
+                                            day: 'numeric', hour: '2-digit',
+                                            minute: '2-digit'
+                                        })}
+                                </strong>
+                            </p>
+                        )}
+                        {banInfo.reason && (
+                            <p style={{ color: 'var(--text-muted)',
+                                fontSize: '12px', marginTop: '8px' }}>
+                                Reason: {banInfo.reason}
+                            </p>
+                        )}
+                        <div style={{ marginTop: '14px', paddingTop: '14px',
+                            borderTop: '1px solid rgba(255,255,255,0.1)',
+                            textAlign: 'center' }}>
+                            <p style={{ color: 'rgba(255,255,255,0.4)',
+                                fontSize: '11px', margin: '0 0 10px' }}>
+                                Think this is a mistake?
+                            </p>
+                            <button
+                                onClick={() => {
+                                    setBanInfo(null);
+                                    setShowBanAppeal(true);
+                                }}
+                                style={{
+                                    width: '100%', padding: '9px',
+                                    background: 'rgba(74,158,255,0.1)',
+                                    border: '1px solid rgba(74,158,255,0.3)',
+                                    borderRadius: '8px', color: '#4a9eff',
+                                    fontSize: '12px', fontWeight: '600',
+                                    cursor: 'pointer' }}>
+                                📝 Submit an Appeal
+                            </button>
+                        </div>
+                    </div>
+                </ConfirmModal>
+            )}
+            
+        {showBanAppeal && (
+            <div className="modal-overlay"
+                onClick={() => !appealSending && setShowBanAppeal(false)}>
+                <div className="modal-box"
+                    style={{ maxWidth: '380px' }}
+                    onClick={e => e.stopPropagation()}>
+
+                    {appealSent ? (
+                        <div style={{ textAlign: 'center', padding: '1rem' }}>
+                            <div style={{ fontSize: '48px',
+                                marginBottom: '12px' }}>✅</div>
+                            <p style={{ fontSize: '16px', fontWeight: '700',
+                                color: 'var(--text-primary)', margin: '0 0 8px' }}>
+                                Appeal Submitted
+                            </p>
+                            <p style={{ fontSize: '13px',
+                                color: 'var(--text-muted)', margin: '0 0 20px' }}>
+                                Our team will review your appeal shortly.
+                            </p>
+                            <button
+                                onClick={() => {
+                                    setShowBanAppeal(false);
+                                    setAppealSent(false);
+                                    setAppealText('');
+                                }}
+                                className="btn-primary btn-full"
+                                style={{ fontSize: '14px', padding: '12px' }}>
+                                OK
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            <div style={{ display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center', marginBottom: '16px' }}>
+                                <h3 style={{ margin: 0, fontSize: '16px',
+                                    fontWeight: '700',
+                                    color: 'var(--text-primary)' }}>
+                                    📝 Appeal Your Ban
+                                </h3>
+                                <button onClick={() => setShowBanAppeal(false)}
+                                    className="btn-icon"
+                                    style={{ fontSize: '20px' }}>×</button>
+                            </div>
+
+                            <p style={{ fontSize: '13px',
+                                color: 'var(--text-muted)',
+                                margin: '0 0 16px', lineHeight: '1.5' }}>
+                                Explain why you believe your account was
+                                banned by mistake. Be specific and honest.
+                            </p>
+
+                            <textarea
+                                value={appealText}
+                                onChange={e => setAppealText(e.target.value)}
+                                placeholder="e.g. I was banned but I didn't violate any rules. My account may have been compromised..."
+                                rows={5}
+                                className="input"
+                                style={{ fontSize: '13px', resize: 'none',
+                                    marginBottom: '16px', width: '100%',
+                                    boxSizing: 'border-box' }} />
+
+                            <div style={{ display: 'flex',
+                                flexDirection: 'column', gap: '8px' }}>
+                                <button
+                                    onClick={async () => {
+                                        if (!appealText.trim()) return;
+                                        setAppealSending(true);
+                                        try {
+                                            // Submit as a report against the ban (reportedUserId = own)
+                                            await fetch(
+                                                'http://localhost:8080/api/reports/appeal',
+                                                {
+                                                    method: 'POST',
+                                                    headers: {
+                                                        'Content-Type': 'application/json'
+                                                    },
+                                                    body: JSON.stringify({
+                                                        email: loginForm.email,
+                                                        description: appealText
+                                                    })
+                                                });
+                                            setAppealSent(true);
+                                        } catch (e) {
+                                            // Still show success — don't block user
+                                            setAppealSent(true);
+                                        } finally {
+                                            setAppealSending(false);
+                                        }
+                                    }}
+                                    disabled={!appealText.trim() || appealSending}
+                                    className="btn-primary btn-full"
+                                    style={{ fontSize: '14px', padding: '12px',
+                                        fontWeight: '600',
+                                        opacity: !appealText.trim() ? 0.5 : 1 }}>
+                                    {appealSending ? 'Submitting...' : 'Submit Appeal'}
+                                </button>
+                                <button
+                                    onClick={() => setShowBanAppeal(false)}
+                                    className="btn-secondary btn-full"
+                                    style={{ fontSize: '14px', padding: '12px' }}>
+                                    Cancel
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </div>
+            </div>
+        )}
+
         </>
     );
 };
