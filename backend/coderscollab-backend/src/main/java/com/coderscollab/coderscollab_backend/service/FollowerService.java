@@ -29,6 +29,8 @@ public class FollowerService {
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
     private final JwtUtil jwtUtil;
+    private final NotificationService notificationService;
+
 
     private User getUserFromToken(String token) {
         String email = jwtUtil.extractEmail(token.substring(7));
@@ -60,7 +62,13 @@ public class FollowerService {
                 .status(status)
                 .createdAt(LocalDateTime.now())
                 .build();
+
         followerRepository.save(follower);
+
+        if ("ACCEPTED".equals(status)) {
+            notificationService.createFollowNotification(
+                currentUser, targetUser);
+        }
     }
 
     return buildFollowResponse(currentUser, targetUser);
@@ -74,6 +82,8 @@ public class FollowerService {
 
         followerRepository.deleteByFollowerIdAndFollowingId(
                 currentUser.getId(), targetUserId);
+        
+        notificationService.deleteFollowNotification(currentUser, targetUser);
 
         return buildFollowResponse(currentUser, targetUser);
     }
@@ -218,6 +228,8 @@ public FollowResponse acceptRequest(String token, Long followerId) {
 
     follower.setStatus("ACCEPTED");
     followerRepository.save(follower);
+    notificationService.createFollowNotification(
+        follower.getFollower(), follower.getFollowing());
 
     User requester = userRepository.findById(followerId)
             .orElseThrow(() ->
