@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { createPost, createImagePost } from '../../api/postApi';
-import Navbar from '../common/Navbar';
 import * as M from '../../styles/mixins';
+import { useTheme } from '../../context/ThemeContext';
 
 const POST_TYPES = [
     { value: 'TEXT', label: 'Text Post', icon: '📝',
@@ -11,8 +11,6 @@ const POST_TYPES = [
         desc: 'Share a piece of code with the community' },
     { value: 'IMAGE', label: 'Image Post', icon: '🖼️',
         desc: 'Share one or multiple images' },
-    { value: 'COLLAB', label: 'Looking for Collab', icon: '🤝',
-        desc: 'Find developers to collaborate with' },
 ];
 
 const LANGUAGES = [
@@ -26,11 +24,18 @@ const CreatePost = () => {
     const [step, setStep] = useState(1);
     const [postType, setPostType] = useState('');
     const [form, setForm] = useState({
-        content: '', language: 'Java', visibility: 'PUBLIC' });
+        content: '', language: 'Java', visibility: 'PUBLIC', 
+        caption: ''
+    });
     const [imageFiles, setImageFiles] = useState([]);
     const [imagePreviews, setImagePreviews] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+
+    const { isDark } = useTheme();
+    const selectBg    = isDark ? '#161b22' : '#ffffff';
+    const selectColor = isDark ? '#e6edf3' : '#1a1a1a';
+    const selectBorder = isDark ? '#30363d' : '#d0d7de';
 
     const handleTypeSelect = (type) => {
         setPostType(type); setStep(2);
@@ -69,7 +74,9 @@ const CreatePost = () => {
                 await createImagePost(token, fd);
             } else {
                 await createPost(token, {
-                    content: form.content,
+                content: form.caption?.trim()
+                    ? `%%CAPTION%%${form.caption.trim()}%%ENDCAPTION%%${form.content}`
+                    : form.content,
                     postType: postType === 'COLLAB' ? 'TEXT' : postType,
                     language: postType === 'CODE' ? form.language : null,
                     visibility: form.visibility,
@@ -91,7 +98,6 @@ const CreatePost = () => {
 
     return (
         <div className="page">
-            <Navbar active="" />
 
             <div style={{ maxWidth: '600px', margin: '2rem auto',
                 padding: '0 1rem' }}>
@@ -189,7 +195,8 @@ const CreatePost = () => {
 
                             {/* Language — CODE only */}
                             {postType === 'CODE' && (
-                                <div style={{ marginBottom: '1rem' }}>
+                                  <>   
+                                 <div style={{ marginBottom: '1rem' }}>
                                     <label style={{ fontSize: '13px',
                                         fontWeight: '600',
                                         color: 'var(--text-secondary)',
@@ -197,18 +204,45 @@ const CreatePost = () => {
                                         marginBottom: '6px' }}>
                                         Programming Language
                                     </label>
-                                    <select name="language"
+                                    <select
+                                        name="language"
                                         value={form.language}
-                                        onChange={e => setForm(p => ({
-                                            ...p, language: e.target.value }))}
-                                        className="input">
+                                        onChange={e => setForm(p => ({ ...p, language: e.target.value }))}
+                                        className="input"
+                                        style={{
+                                            background: selectBg,
+                                            color: selectColor,
+                                            border: `1px solid ${selectBorder}`,
+                                            cursor: 'pointer',
+                                        }}>
                                         {LANGUAGES.map(lang => (
-                                            <option key={lang} value={lang}>
+                                            <option key={lang} value={lang}
+                                                style={{
+                                                    background: selectBg,
+                                                    color: selectColor,
+                                                }}>
                                                 {lang}
                                             </option>
                                         ))}
                                     </select>
                                 </div>
+                                <div style={{ marginBottom: '1rem' }}>
+                                    <label style={{ fontSize: '13px', fontWeight: '600',
+                                        color: 'var(--text-secondary)', display: 'block',
+                                        marginBottom: '6px' }}>
+                                        Caption <span style={{ fontWeight: '400',
+                                            color: 'var(--text-faint)' }}>(optional)</span>
+                                    </label>
+                                    <input
+                                        value={form.caption || ''}
+                                        onChange={e => setForm(p => ({
+                                            ...p, caption: e.target.value }))}
+                                        placeholder="Brief description of what this code does..."
+                                        className="input"
+                                        style={{ fontSize: '13px' }}
+                                    />
+                                </div>
+                                </>
                             )}
 
                             {/* Images — IMAGE only */}
@@ -327,9 +361,10 @@ const CreatePost = () => {
                                     Visibility
                                 </label>
                                 <div style={{ display: 'flex', gap: '10px' }}>
-                                    {[['PUBLIC', 'Public', 'Everyone can see'],
-                                      ['FOLLOWERS', 'Followers Only',
-                                          'Only your followers']
+                                    {[
+                                        ['PUBLIC',    'Public',        'Everyone can see'],
+                                        ['FOLLOWERS', 'Followers Only','Only your followers'],
+                                        ['PRIVATE',   'Private',       'Only you can see'],  // ADD
                                     ].map(([val, label, hint]) => {
                                         const active =
                                             form.visibility === val;

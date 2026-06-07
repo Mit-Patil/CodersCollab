@@ -44,8 +44,28 @@ public class Post {
     private String visibility = "PUBLIC";
 
     @Column(name = "likes_count")
+    @Builder.Default
     private Integer likesCount = 0;
 
+    @Column(name = "comments_count")
+    @Builder.Default
+    private Integer commentsCount = 0;
+    
+    @Builder.Default
+    @Column(name = "is_pinned")
+    private Boolean isPinned = false;
+
+    @Builder.Default
+    @Column(name = "is_featured")
+    private Boolean isFeatured = false;
+    
+    @Column(name = "is_edited")
+    @Builder.Default
+    private Boolean isEdited = false;
+    
     @Column(name = "created_at")
+    @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
+    
+
 }

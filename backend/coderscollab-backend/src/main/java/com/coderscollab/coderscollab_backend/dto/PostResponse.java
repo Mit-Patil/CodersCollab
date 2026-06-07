@@ -27,7 +27,12 @@ public class PostResponse {
     private String language;
     private String visibility;
     private Integer likesCount;
+    private Integer commentsCount;
     private LocalDateTime createdAt;
+    private Boolean isVerified;
+    private Boolean isPinned;
+    private Boolean isEdited;
+
 
     private Long userId;
     private String username;

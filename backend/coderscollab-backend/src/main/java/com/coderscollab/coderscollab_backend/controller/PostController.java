@@ -46,6 +46,19 @@ public class PostController {
         return ResponseEntity.ok(
                 postService.createImagePost(token, content, visibility, files));
     }
+    
+    @PostMapping("/{postId}/pin")
+        public ResponseEntity<?> pinPost(
+                @RequestHeader("Authorization") String token,
+                @PathVariable Long postId) {
+            try {
+                return ResponseEntity.ok(
+                    postService.toggleUserPin(token, postId));
+            } catch (Exception e) {
+                return ResponseEntity.badRequest()
+                    .body(Map.of("message", e.getMessage()));
+            }
+        }
 
     @GetMapping
     public ResponseEntity<List<PostResponse>> getAllPosts(
@@ -74,6 +87,18 @@ public class PostController {
     return ResponseEntity.ok(
             postService.getPostsByUsername(token, username));
     }
+    
+    @GetMapping("/liked")
+    public ResponseEntity<List<PostResponse>> getLikedPosts(
+            @RequestHeader("Authorization") String token) {
+        return ResponseEntity.ok(postService.getLikedPosts(token));
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<List<PostResponse>> getMyPosts(
+            @RequestHeader("Authorization") String token) {
+        return ResponseEntity.ok(postService.getUserPosts(token));
+    }
 
     @DeleteMapping("/{postId}")
     public ResponseEntity<Void> deletePost(
@@ -89,12 +114,13 @@ public class PostController {
             @RequestHeader("Authorization") String token,
             @PathVariable Long postId,
             @RequestParam(required = false) String content,
+            @RequestParam(required = false) String visibility,
             @RequestParam(required = false) List<Long> removeImageIds,
             @RequestParam(required = false) List<MultipartFile> newImages,
             @RequestParam(required = false) List<Long> imageOrderIds)
                     throws Exception {
                 return ResponseEntity.ok(
-                        postService.editPost(token, postId, content,
+                        postService.editPost(token, postId, content,visibility,
                                 removeImageIds, newImages, imageOrderIds));
             }
     

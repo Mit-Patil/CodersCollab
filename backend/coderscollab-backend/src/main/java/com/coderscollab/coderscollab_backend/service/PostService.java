@@ -35,6 +35,7 @@ public class PostService {
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
     private final PostImageRepository postImageRepository;
+    private final LikeRepository likeRepository;
     private final JwtUtil jwtUtil;
     private final FollowerRepository followerRepository;
 
@@ -106,6 +107,30 @@ public class PostService {
 
         return mapToResponse(post, user);
     }
+    
+    public PostResponse toggleUserPin(String token, Long postId) {
+        User user = getUserFromToken(token);
+        Post post = postRepository.findById(postId)
+            .orElseThrow(() -> new RuntimeException("Post not found"));
+
+        if (!post.getUser().getId().equals(user.getId()))
+            throw new RuntimeException("Not authorized");
+
+        if (!Boolean.TRUE.equals(post.getIsPinned())) {
+            // Check pin limit — max 2
+            long pinnedCount = postRepository
+                .countByUserIdAndIsPinnedTrue(user.getId());
+            if (pinnedCount >= 2)
+                throw new RuntimeException(
+                    "You can only pin up to 2 posts");
+            post.setIsPinned(true);
+        } else {
+            post.setIsPinned(false);
+        }
+
+        postRepository.save(post);
+        return mapToResponse(post, user);
+    }
 
   public List<PostResponse> getAllPosts(String token) {
     User currentUser = getUserFromToken(token);
@@ -121,12 +146,11 @@ public class PostService {
             .stream()
             .filter(post -> {
                 User postOwner = post.getUser();
-                boolean isOwn = postOwner.getId()
-                        .equals(currentUser.getId());
-                boolean isFollowing = followingIds
-                        .contains(postOwner.getId());
-                boolean isPrivate = Boolean.TRUE
-                        .equals(postOwner.getIsPrivate());
+                boolean isOwn = postOwner.getId().equals(currentUser.getId());
+                boolean isFollowing = followingIds.contains(postOwner.getId());
+                boolean isPrivate = Boolean.TRUE.equals(postOwner.getIsPrivate());
+
+                if ("PRIVATE".equals(post.getVisibility()) && !isOwn) return false;
 
                 if (isOwn) return true;
                 if (isPrivate && !isFollowing) return false;
@@ -161,7 +185,7 @@ public class PostService {
     }
 
     public PostResponse editPost(String token, Long postId,
-        String content, List<Long> removeImageIds,
+        String content,String visibility, List<Long> removeImageIds,
         List<MultipartFile> newImages,
         List<Long> imageOrderIds) throws IOException {
         User user = getUserFromToken(token);
@@ -173,7 +197,10 @@ public class PostService {
         }
 
         if (content != null) post.setContent(content);
-
+        post.setIsEdited(true);
+        
+        if (visibility != null) post.setVisibility(visibility);
+        
         // Remove images
         if (removeImageIds != null && !removeImageIds.isEmpty()) {
             removeImageIds.forEach(imageId ->
@@ -307,6 +334,12 @@ public class PostService {
                 .profilePictureUrl(profile.getProfilePictureUrl())
                 .imageUrls(imageUrls)
                 .imageIds(imageIds)
+                .commentsCount(post.getCommentsCount())
+                .isVerified(profile.getIsVerified() != null
+                ? profile.getIsVerified() : false)
+                .isPinned(post.getIsPinned() != null
+                ? post.getIsPinned() : false)
+                .isEdited(post.getIsEdited() != null ? post.getIsEdited() : false)
                 .build();
     }
     
@@ -337,17 +370,28 @@ public class PostService {
             .findByUserIdOrderByCreatedAtDesc(targetUser.getId())
             .stream()
             .filter(post -> {
+                // ADD: PRIVATE posts only visible to owner
+                if ("PRIVATE".equals(post.getVisibility())) {
+                    return finalCurrentUserId != null &&
+                        post.getUser().getId().equals(finalCurrentUserId);
+                }
                 if (post.getVisibility().equals("PUBLIC")) return true;
                 if (finalCurrentUserId != null &&
                     post.getUser().getId().equals(finalCurrentUserId))
                     return true;
-                return finalFollowingIds.contains(
-                    post.getUser().getId());
+                return finalFollowingIds.contains(post.getUser().getId());
             })
             .map(post -> mapToResponse(post, post.getUser()))
             .collect(Collectors.toList());
     }
     
+    public List<PostResponse> getLikedPosts(String token) {
+        User user = getUserFromToken(token);
+        return likeRepository.findByUser(user)
+            .stream()
+            .map(like -> mapToResponse(like.getPost(), like.getPost().getUser()))
+            .collect(Collectors.toList());
+    }
     public PostResponse getPostById(String token, Long postId) {
     Post post = postRepository.findById(postId)
             .orElseThrow(() ->
@@ -355,15 +399,20 @@ public class PostService {
 
     if ("FOLLOWERS".equals(post.getVisibility()) && token != null) {
         try {
-            User currentUser = getUserFromToken(token);
-            boolean isOwn = post.getUser().getId()
-                    .equals(currentUser.getId());
-            boolean isFollowing = followerRepository
-                    .existsByFollowerIdAndFollowingId(
-                            currentUser.getId(),
-                            post.getUser().getId());
-            if (!isOwn && !isFollowing) {
-                throw new RuntimeException("Access denied");
+        if (token == null) throw new RuntimeException("Post not found");
+              String email = jwtUtil.extractEmail(
+                  token.replace("Bearer ", ""));
+              User viewer = userRepository.findByEmail(email)
+                  .orElseThrow();
+            boolean isOwner = viewer.getId()
+                .equals(post.getUser().getId());
+            boolean isAdmin = "ADMIN".equals(viewer.getRole());
+            boolean isFollower = followerRepository
+                .existsByFollowerIdAndFollowingId(
+                    viewer.getId(), post.getUser().getId());
+
+            if (!isOwner && !isAdmin && !isFollower) {
+                throw new RuntimeException("Post not found");
             }
         } catch (RuntimeException e) {
             throw e;

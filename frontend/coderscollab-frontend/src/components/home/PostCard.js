@@ -8,6 +8,9 @@ import CommentItem from '../common/CommentItem';
 import * as M from '../../styles/mixins';
 import Portal from '../../utils/Portal'; 
 import { getMyGroups } from '../../api/groupApi';
+import ConfirmModal from '../common/ConfirmModal';
+import VerifiedBadge from '../common/VerifiedBadge';
+import ReportModal from '../common/ReportModal';
 
 
 // ── Helpers ────────────────────────────────────────────
@@ -61,8 +64,12 @@ const ConvRow = ({ conv, sent, loading, onShare }) => {
 };
 
 // ── Main Component ─────────────────────────────────────
-const PostCard = ({ post }) => {
+const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadge = false }) => {
     const { token, user } = useAuth();
+    const [showReportModal, setShowReportModal] = useState(false);
+    const [pinLoading, setPinLoading] = useState(false);
+    const [pinError, setPinError] = useState(null);
+
 
     // Like
     const [liked, setLiked] = useState(false);
@@ -75,7 +82,7 @@ const PostCard = ({ post }) => {
     const [commentText, setCommentText] = useState('');
     const [commentLoading, setCommentLoading] = useState(false);
     const [commentsLoaded, setCommentsLoaded] = useState(false);
-    const [commentCount, setCommentCount] = useState(0);
+    const [commentCount, setCommentCount] = useState(post.commentsCount || 0);
 
     // Share
     const [showShareModal, setShowShareModal] = useState(false);
@@ -94,7 +101,8 @@ const PostCard = ({ post }) => {
     const [newImagePreviews, setNewImagePreviews] = useState([]);
     const [imageOrder, setImageOrder] = useState([]);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-
+    const [editVisibility, setEditVisibility] = useState(post.visibility || 'PUBLIC');
+    const [editCaption, setEditCaption] = useState('');
 
     //group Post Sharing
     const [groups, setGroups] = useState([]);
@@ -114,10 +122,11 @@ const PostCard = ({ post }) => {
         getLikeStatus(token, post.id)
             .then(d => { setLiked(d.liked); setLikesCount(d.likesCount); })
             .catch(() => {});
-        getComments(post.id)
-            .then(d => setCommentCount(d.length))
-            .catch(() => {});
     }, [token, post.id]);
+
+    useEffect(() => {
+        setCommentCount(post.commentsCount || 0);
+    }, [post.commentsCount]);
 
     // ── Handlers ───────────────────────────────────────
     const handleLike = async () => {
@@ -130,13 +139,31 @@ const PostCard = ({ post }) => {
         } finally { setLikeLoading(false); }
     };
 
+
+    const handlePin = async () => {
+        setPinLoading(true);
+        setShowPostMenu(false);
+        try {
+            const r = await fetch(
+                `${BASE}/api/posts/${post.id}/pin`,
+                { method: 'POST',
+                headers: { Authorization: `Bearer ${token}` }});
+            const data = await r.json();
+            if (!r.ok) {
+                setPinError(data.message || 'Could not pin post');
+            } else {
+                onUpdated?.(data);
+            }
+        } catch (e) { console.error(e); }
+        finally { setPinLoading(false); }
+    };
+
     const handleShowComments = async () => {
         setShowComments(p => !p);
         if (commentsLoaded) return;
         try {
             const d = await getComments(post.id, token);
             setComments(d);
-            setCommentCount(d.length);
             setCommentsLoaded(true);
         } catch (e) { console.error(e); }
     };
@@ -216,6 +243,23 @@ const PostCard = ({ post }) => {
     const openEdit = () => {
         setEditingPost(true);
         setEditPostContent(post.content);
+        setEditVisibility(post.visibility || 'PUBLIC');
+
+        if (post.postType === 'CODE' && post.content?.startsWith('%%CAPTION%%')) {
+            const match = post.content.match(
+                /^%%CAPTION%%([\s\S]*?)%%ENDCAPTION%%([\s\S]*)$/);
+            if (match) {
+                setEditCaption(match[1]);
+                setEditPostContent(match[2]);
+            } else {
+                setEditCaption('');
+                setEditPostContent(post.content);
+            }
+        } else {
+            setEditCaption('');
+            setEditPostContent(post.content);
+        }
+
         setRemovedImageIds([]);
         setNewImageFiles([]);
         setNewImagePreviews([]);
@@ -236,7 +280,13 @@ const PostCard = ({ post }) => {
         setEditPostLoading(true);
         try {
             const fd = new FormData();
-            fd.append('content', editPostContent);
+
+            const finalContent = post.postType === 'CODE' && editCaption.trim()
+                ? `%%CAPTION%%${editCaption.trim()}%%ENDCAPTION%%${editPostContent}`
+                : editPostContent;
+
+            fd.append('content', finalContent);
+            fd.append('visibility', editVisibility); // ADD THIS
             removedImageIds.forEach(id => fd.append('removeImageIds', id));
             newImageFiles.forEach(f => fd.append('newImages', f));
             imageOrder.forEach(item => fd.append('imageOrderIds', item.id));
@@ -282,21 +332,35 @@ const PostCard = ({ post }) => {
                         `/user/${post.username}`} />
 
                 <div style={{ flex: 1 }}>
-                    <p onClick={() => window.location.href =
-                        `/user/${post.username}`}
+                    <p onClick={() => window.location.href = `/user/${post.username}`}
                         style={{ fontSize: '14px', fontWeight: '600',
                             margin: 0, color: 'var(--text-primary)',
-                            cursor: 'pointer' }}>
+                            cursor: 'pointer', display: 'flex',
+                            alignItems: 'center', gap: '4px' }}>
                         @{post.username}
+                        {post.isVerified && <VerifiedBadge size={14} />}
                     </p>
                     <p style={{ fontSize: '11px',
                         color: 'var(--text-faint)', margin: 0 }}>
                         {post.fullName && <span>{post.fullName} · </span>}
-                        <span onClick={() => window.location.href =
-                            `/post/${post.id}`}
-                            style={{ cursor: 'pointer' }}>
+                        <span
+                            onClick={() => {
+                                if (window.location.pathname !== `/post/${post.id}`)
+                                    window.location.href = `/post/${post.id}`;
+                            }}
+                            style={{
+                                cursor: window.location.pathname === `/post/${post.id}`
+                                    ? 'default' : 'pointer'
+                            }}>
                             {timeAgo(post.createdAt)}
                         </span>
+                        {post.isEdited && (
+                            <span style={{ fontSize: '10px',
+                                color: 'var(--text-faint)',
+                                fontStyle: 'italic' }}>
+                                · edited
+                            </span>
+                        )}
                     </p>
                 </div>
 
@@ -315,59 +379,100 @@ const PostCard = ({ post }) => {
                         </span>
                     )}
 
-                    {/* 3-dot menu */}
-                    {isOwner && (
-                        <div style={{ position: 'relative' }}>
-                            <button onClick={e => {
-                                e.stopPropagation();
-                                setShowPostMenu(p => !p);
-                            }} className="btn-icon"
-                                style={{ fontSize: '18px',
-                                    padding: '0 4px' }}>
-                                ⋯
-                            </button>
-                            {showPostMenu && (
-                                <div style={M.dropdownMenu()}>
-                                    {[
-                                        { label: '✏️ Edit Post',
-                                            action: openEdit },
-                                        { label: '🗑️ Delete Post',
-                                            action: handleDelete,
-                                            danger: true },
-                                    ].map(item => (
-                                        <div key={item.label}
-                                            onClick={item.action}
-                                            style={M.dropdownItem(
-                                                item.danger)}
-                                            onMouseOver={e =>
-                                                e.currentTarget.style
-                                                .background =
-                                                'var(--hover-bg)'}
-                                            onMouseOut={e =>
-                                                e.currentTarget.style
-                                                .background = 'transparent'}>
-                                            {item.label}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                    {post.isPinned && showPinBadge && (
+                        <span style={{ fontSize: '10px', padding: '2px 6px',
+                            background: 'rgba(74,158,255,0.15)',
+                            color: 'var(--primary)',
+                            borderRadius: '6px' }}>
+                            📌 Pinned
+                        </span>
                     )}
+
+                    {/* 3-dot menu */}
+                    <div style={{ position: 'relative' }}>
+                        <button onClick={e => {
+                            e.stopPropagation();
+                            setShowPostMenu(p => !p);
+                        }} className="btn-icon"
+                            style={{ fontSize: '18px', padding: '0 4px' }}>
+                            ⋯
+                        </button>
+                        {showPostMenu && (
+                            <div style={M.dropdownMenu()}>
+                                {isOwner ? (
+                                    <>
+                                        {/* Pin option */}
+                                        <div onClick={handlePin}
+                                            style={M.dropdownItem(false)}
+                                            onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                            onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                            {post.isPinned ? '📌 Unpin Post' : '📌 Pin Post'}
+                                        </div>
+                                        <div onClick={openEdit}
+                                            style={M.dropdownItem(false)}
+                                            onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                            onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                            ✏️ Edit Post
+                                        </div>
+                                        <div onClick={handleDelete}
+                                            style={M.dropdownItem(true)}
+                                            onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                            onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                            🗑️ Delete Post
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div onClick={() => {
+                                        setShowReportModal(true);
+                                        setShowPostMenu(false);
+                                    }}
+                                        style={M.dropdownItem(true)}
+                                        onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                        onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                        🚨 Report Post
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
 
             {/* ── Content ── */}
-            <div onClick={() => window.location.href =
-                `/post/${post.id}`}
-                style={{ cursor: 'pointer' }}>
+            <div
+                onClick={() => {
+                    if (window.location.pathname !== `/post/${post.id}`) {
+                        window.location.href = `/post/${post.id}`;
+                    }
+                }}
+                style={{
+                    cursor: window.location.pathname === `/post/${post.id}`
+                        ? 'default' : 'pointer'
+                }}>
                 {post.content && (
                     <div style={{ padding: '0 14px 12px' }}>
-                        {post.postType === 'CODE' ? (
-                            <pre className="code-block"
-                                style={{ maxHeight: '300px' }}>
-                                {post.content}
-                            </pre>
-                        ) : (
+                        {post.postType === 'CODE' ? (() => {
+                            const hasCaption = post.content?.startsWith('%%CAPTION%%');
+                            const match = hasCaption
+                                ? post.content.match(/^%%CAPTION%%([\s\S]*?)%%ENDCAPTION%%([\s\S]*)$/)
+                                : null;
+                            const caption = match ? match[1] : null;
+                            const code    = match ? match[2] : post.content;
+                            return (
+                                <>
+                                    {caption && (
+                                        <p style={{ fontSize: '14px',
+                                            color: 'var(--text-primary)',
+                                            margin: '0 0 10px', lineHeight: '1.6' }}>
+                                            {caption}
+                                        </p>
+                                    )}
+                                    <pre className="code-block" style={{ maxHeight: '300px' }}>
+                                        {code}
+                                    </pre>
+                                </>
+                            );
+                        })() : (
                             <p style={{ fontSize: '14px',
                                 color: 'var(--text-primary)',
                                 margin: 0, lineHeight: '1.6' }}>
@@ -395,10 +500,13 @@ const PostCard = ({ post }) => {
                     {likesCount}
                 </button>
 
-                <button onClick={handleShowComments}
+                <button onClick={hideComments ? undefined : handleShowComments}
                     className="btn-icon"
-                    style={{ color: showComments
-                        ? 'var(--primary)' : 'var(--text-muted)' }}>
+                    style={{
+                        color: showComments ? 'var(--primary)' : 'var(--text-muted)',
+                        cursor: hideComments ? 'default' : 'pointer',
+                        opacity: hideComments ? 0.6 : 1,
+                    }}>
                     <span style={{ fontSize: '16px' }}>💬</span>
                     {commentCount}
                 </button>
@@ -412,15 +520,19 @@ const PostCard = ({ post }) => {
                 </button>
 
                 {post.visibility === 'FOLLOWERS' && (
-                    <span style={{ fontSize: '11px',
-                        color: 'var(--text-faint)' }}>
-                        Followers only
+                    <span style={{ fontSize: '11px', color: 'var(--text-faint)' }}>
+                        👥 Followers only
+                    </span>
+                )}
+                {post.visibility === 'PRIVATE' && (
+                    <span style={{ fontSize: '11px', color: '#8b5cf6' }}>
+                        🔒 Private
                     </span>
                 )}
             </div>
 
             {/* ── Comments ── */}
-            {showComments && (
+            {showComments && !hideComments && (
                 <div style={{ borderTop: '1px solid var(--border-light)',
                     padding: '12px 14px' }}>
                     {comments.length === 0 ? (
@@ -436,11 +548,22 @@ const PostCard = ({ post }) => {
                             {comments.map(c => (
                                 <CommentItem key={c.id} comment={c}
                                     postId={post.id}
-                                    onDelete={id => {
-                                        setComments(p =>
-                                            p.filter(x => x.id !== id));
-                                        setCommentCount(p => p - 1);
-                                    }} />
+                                onDelete={async id => {
+                                    setComments(p => p.filter(x => x.id !== id));
+                                    try {
+                                        const r = await fetch(
+                                            `${BASE}/api/posts/${post.id}/comment-count`,
+                                            { headers: { Authorization: `Bearer ${token}` }});
+                                        if (r.ok) {
+                                            const data = await r.json();
+                                            setCommentCount(data.count);
+                                        }
+                                    } catch (e) {
+                                        setCommentCount(p => Math.max(0, p - 1));
+                                    }
+                                }}
+                                    onReplyAdded={() => setCommentCount(p => p + 1)}
+                                    onReplyDeleted={() => setCommentCount(p => Math.max(0, p - 1))} />
                             ))}
                         </div>
                     )}
@@ -717,6 +840,70 @@ const PostCard = ({ post }) => {
                             </div>
                         )}
 
+                        {/* ── Caption for CODE posts ── */}
+                        {post.postType === 'CODE' && (
+                            <div style={{ marginBottom: '1.25rem' }}>
+                                <label style={{ fontSize: '13px', fontWeight: '600',
+                                    color: 'var(--text-secondary)', display: 'block',
+                                    marginBottom: '6px' }}>
+                                    Caption
+                                    <span style={{ fontWeight: '400',
+                                        color: 'var(--text-faint)',
+                                        marginLeft: '6px' }}>
+                                        (optional — shown above your code)
+                                    </span>
+                                </label>
+                                <input
+                                    value={editCaption}
+                                    onChange={e => setEditCaption(e.target.value)}
+                                    placeholder="Brief description of what this code does..."
+                                    className="input"
+                                    style={{ fontSize: '13px' }}
+                                />
+                            </div>
+                        )}
+
+                        {/* ── Visibility selector ── */}
+                        <div style={{ marginBottom: '1.25rem' }}>
+                            <label style={{ fontSize: '13px', fontWeight: '600',
+                                color: 'var(--text-secondary)', display: 'block',
+                                marginBottom: '8px' }}>
+                                Visibility
+                            </label>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                {[
+                                    ['PUBLIC',    'Public',         'Everyone can see'],
+                                    ['FOLLOWERS', 'Followers Only', 'Only your followers'],
+                                    ['PRIVATE',   'Private',        'Only you can see'],
+                                ].map(([val, label, hint]) => (
+                                    <div key={val}
+                                        onClick={() => setEditVisibility(val)}
+                                        style={{
+                                            flex: 1, padding: '8px',
+                                            border: editVisibility === val
+                                                ? '2px solid var(--primary)'
+                                                : '1px solid var(--border)',
+                                            borderRadius: 'var(--radius-md)',
+                                            textAlign: 'center', cursor: 'pointer',
+                                            background: editVisibility === val
+                                                ? 'var(--primary-bg)' : 'transparent',
+                                            transition: 'all 0.15s'
+                                        }}>
+                                        <p style={{ fontSize: '12px', fontWeight: '600',
+                                            margin: 0,
+                                            color: editVisibility === val
+                                                ? 'var(--primary)' : 'var(--text-secondary)' }}>
+                                            {label}
+                                        </p>
+                                        <p style={{ fontSize: '10px',
+                                            color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                                            {hint}
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
                         {/* Summary */}
                         {(removedImageIds.length > 0 ||
                             newImageFiles.length > 0) && (
@@ -821,204 +1008,150 @@ const PostCard = ({ post }) => {
 
                         {/* Scrollable content */}
                         <div style={{ overflowY: 'auto', flex: 1 }}>
-
-                            {/* Groups Section */}
                             {(() => {
-                                const filtered = groups.filter(g =>
-                                    g.name?.toLowerCase().includes(
-                                        shareSearch.toLowerCase()));
-                                if (filtered.length === 0) return null;
-                                return (
-                                    <>
-                                        <p style={{ fontSize: '13px',
-                                            fontWeight: '600',
-                                            color: 'var(--text-secondary)',
-                                            margin: '0 0 8px' }}>
-                                            Groups
-                                        </p>
-                                        {filtered.map(g => {
-                                            const sent = groupSharedTo[g.id];
-                                            return (
-                                                <div key={g.id}
-                                                    style={{ display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: '10px',
-                                                        padding: '10px',
-                                                        borderRadius: 'var(--radius-md)',
-                                                        marginBottom: '4px' }}>
-                                                    <div style={{ width: '38px',
-                                                        height: '38px',
-                                                        borderRadius: '10px',
-                                                        background: 'var(--primary-bg)',
-                                                        border: '1px solid var(--primary-border)',
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        fontSize: '18px',
-                                                        overflow: 'hidden',
-                                                        flexShrink: 0 }}>
-                                                        {g.avatarUrl
-                                                            ? <img
-                                                                src={`${BASE}${g.avatarUrl}`}
-                                                                alt="g"
-                                                                style={{ width: '100%',
-                                                                    height: '100%',
-                                                                    objectFit: 'cover' }} />
-                                                            : '👥'}
-                                                    </div>
-                                                    <div style={{ flex: 1,
-                                                        minWidth: 0 }}>
-                                                        <p style={{ fontSize: '14px',
-                                                            fontWeight: '600',
-                                                            margin: 0,
-                                                            color: 'var(--text-primary)',
-                                                            overflow: 'hidden',
-                                                            textOverflow: 'ellipsis',
-                                                            whiteSpace: 'nowrap' }}>
-                                                            {g.name}
-                                                        </p>
-                                                        <p style={{ fontSize: '11px',
-                                                            color: 'var(--text-muted)',
-                                                            margin: 0 }}>
-                                                            {g.memberCount} members
-                                                        </p>
-                                                    </div>
-                                                    <div style={{ display: 'flex', flexDirection: 'column',
-                                                        alignItems: 'flex-end', gap: '3px' }}>
-                                                        <button
-                                                            onClick={() => handleShareToGroup(g.id)}
-                                                            disabled={groupShareLoading[g.id] || sent
-                                                                || (g.onlyAdminsCanSend && !g.isAdmin)}
-                                                            className={sent ? 'btn-secondary' : 'btn-primary'}
-                                                            style={{ padding: '6px 14px', fontSize: '12px',
-                                                                flexShrink: 0,
-                                                                background: (g.onlyAdminsCanSend && !g.isAdmin)
-                                                                    ? 'var(--border)'
-                                                                    : sent ? 'var(--success-bg)' : undefined,
-                                                                color: (g.onlyAdminsCanSend && !g.isAdmin)
-                                                                    ? 'var(--text-faint)'
-                                                                    : sent ? 'var(--success)' : undefined,
-                                                                cursor: (g.onlyAdminsCanSend && !g.isAdmin)
-                                                                    ? 'not-allowed' : 'pointer' }}>
-                                                            {groupShareLoading[g.id] ? '...'
-                                                                : sent ? 'Sent ✓' : 'Send'}
-                                                        </button>
-                                                        {g.onlyAdminsCanSend && !g.isAdmin && (
-                                                            <span style={{ fontSize: '10px',
-                                                                color: 'var(--text-faint)',
-                                                                whiteSpace: 'nowrap' }}>
-                                                                Admins only
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                        <div style={{ height: '1px',
-                                            background: 'var(--border-light)',
-                                            margin: '4px 0 12px' }} />
-                                    </>
-                                );
-                            })()}
+                                const q = shareSearch.toLowerCase();
 
-                            {/* DMs Section */}
-                            {(() => {
-                                const filtered = conversations.filter(c =>
-                                    c.otherUsername?.toLowerCase().includes(
-                                        shareSearch.toLowerCase()) ||
-                                    c.otherFullName?.toLowerCase().includes(
-                                        shareSearch.toLowerCase()));
+                                // Merge conversations + groups sorted by lastMessageTime
+                                const convItems = conversations
+                                    .filter(c => !q ||
+                                        c.otherUsername?.toLowerCase().includes(q) ||
+                                        c.otherFullName?.toLowerCase().includes(q))
+                                    .map(c => ({
+                                        type: 'conv',
+                                        id: c.id,
+                                        name: c.otherFullName || `@${c.otherUsername}`,
+                                        avatar: c.otherProfilePicture
+                                            ? `${BASE}${c.otherProfilePicture}` : null,
+                                        subtitle: `@${c.otherUsername}`,
+                                        time: c.lastMessageTime || 0,
+                                        canSend: true,
+                                        adminsOnly: false
+                                    }));
 
-                                const noGroupResults = groups.filter(g =>
-                                    g.name?.toLowerCase().includes(
-                                        shareSearch.toLowerCase()))
-                                    .length === 0;
+                                const groupItems = groups
+                                    .filter(g => !q ||
+                                        g.name?.toLowerCase().includes(q))
+                                    .map(g => ({
+                                        type: 'group',
+                                        id: g.id,
+                                        name: g.name,
+                                        avatar: g.avatarUrl
+                                            ? `${BASE}${g.avatarUrl}` : null,
+                                        subtitle: `👥 ${g.memberCount} members`,
+                                        time: g.lastMessageTime || 0,
+                                        canSend: !g.onlyAdminsCanSend || g.isAdmin,
+                                        adminsOnly: g.onlyAdminsCanSend && !g.isAdmin
+                                    }));
 
-                                if (filtered.length === 0
-                                        && shareSearch.trim()
-                                        && noGroupResults) {
+                                const all = [...convItems, ...groupItems]
+                                    .sort((a, b) =>
+                                        new Date(b.time) - new Date(a.time));
+
+                                if (all.length === 0) {
                                     return (
                                         <p style={{ fontSize: '13px',
                                             color: 'var(--text-muted)',
                                             textAlign: 'center',
                                             padding: '1rem' }}>
-                                            No results for "{shareSearch}"
+                                            {shareSearch.trim()
+                                                ? `No results for "${shareSearch}"`
+                                                : 'No conversations or groups yet'}
                                         </p>
                                     );
                                 }
 
-                                if (filtered.length === 0) return null;
+                                return all.map(item => {
+                                    const sent = item.type === 'conv'
+                                        ? sharedTo[item.id]
+                                        : groupSharedTo[item.id];
+                                    const loading = item.type === 'conv'
+                                        ? shareLoading[item.id]
+                                        : groupShareLoading[item.id];
 
-                                return (
-                                    <>
-                                        <p style={{ fontSize: '13px',
-                                            fontWeight: '600',
-                                            color: 'var(--text-secondary)',
-                                            margin: '0 0 8px' }}>
-                                            Direct Messages
-                                        </p>
-                                        {filtered.map(conv => {
-                                            const sent = sharedTo[conv.id];
-                                            const url = conv.otherProfilePicture
-                                                ? `${BASE}${conv.otherProfilePicture}`
-                                                : null;
-                                            return (
-                                                <div key={conv.id}
-                                                    style={{ display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: '10px',
-                                                        padding: '10px',
-                                                        borderRadius: 'var(--radius-md)',
-                                                        marginBottom: '4px' }}>
-                                                    <div style={M.getAvatar(38, url)}>
-                                                        {!url && conv.otherUsername
-                                                            ?.[0]?.toUpperCase()}
-                                                    </div>
-                                                    <div style={{ flex: 1,
-                                                        minWidth: 0 }}>
-                                                        <p style={{ fontSize: '14px',
-                                                            fontWeight: '600',
-                                                            margin: 0,
-                                                            color: 'var(--text-primary)',
-                                                            overflow: 'hidden',
-                                                            textOverflow: 'ellipsis',
-                                                            whiteSpace: 'nowrap' }}>
-                                                            {conv.otherFullName ||
-                                                                `@${conv.otherUsername}`}
-                                                        </p>
-                                                        <p style={{ fontSize: '11px',
-                                                            color: 'var(--text-muted)',
-                                                            margin: 0 }}>
-                                                            @{conv.otherUsername}
-                                                        </p>
-                                                    </div>
-                                                    <button
-                                                        onClick={() =>
-                                                            handleShareTo(conv.id)}
-                                                        disabled={
-                                                            shareLoading[conv.id]
-                                                            || sent}
-                                                        className={sent
-                                                            ? 'btn-secondary'
-                                                            : 'btn-primary'}
-                                                        style={{ padding: '6px 14px',
-                                                            fontSize: '12px',
-                                                            flexShrink: 0,
-                                                            background: sent
-                                                                ? 'var(--success-bg)'
-                                                                : undefined,
-                                                            color: sent
-                                                                ? 'var(--success)'
-                                                                : undefined }}>
-                                                        {shareLoading[conv.id]
-                                                            ? '...'
-                                                            : sent ? 'Sent ✓' : 'Send'}
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-                                    </>
-                                );
+                                    return (
+                                        <div key={`${item.type}-${item.id}`}
+                                            style={{ display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '10px', padding: '10px',
+                                                borderRadius: 'var(--radius-md)',
+                                                marginBottom: '4px' }}>
+
+                                            {/* Avatar */}
+                                            <div style={{
+                                                width: '42px', height: '42px',
+                                                borderRadius: item.type === 'group'
+                                                    ? '12px' : '50%',
+                                                background: 'var(--primary-bg)',
+                                                border: '1px solid var(--primary-border)',
+                                                display: 'flex', alignItems: 'center',
+                                                justifyContent: 'center',
+                                                fontSize: '18px', overflow: 'hidden',
+                                                flexShrink: 0 }}>
+                                                {item.avatar ? (
+                                                    <img src={item.avatar}
+                                                        alt={item.name}
+                                                        style={{ width: '100%',
+                                                            height: '100%',
+                                                            objectFit: 'cover' }} />
+                                                ) : item.type === 'group'
+                                                    ? '👥'
+                                                    : item.name?.[0]?.toUpperCase()}
+                                            </div>
+
+                                            {/* Info */}
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <p style={{ fontSize: '14px',
+                                                    fontWeight: '600', margin: 0,
+                                                    color: 'var(--text-primary)',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    whiteSpace: 'nowrap' }}>
+                                                    {item.name}
+                                                </p>
+                                                <p style={{ fontSize: '11px',
+                                                    color: item.adminsOnly
+                                                        ? 'var(--text-faint)'
+                                                        : 'var(--text-muted)',
+                                                    margin: 0 }}>
+                                                    {item.adminsOnly
+                                                        ? '🔒 Admins only'
+                                                        : item.subtitle}
+                                                </p>
+                                            </div>
+
+                                            {/* Send button */}
+                                            <div style={{ display: 'flex',
+                                                flexDirection: 'column',
+                                                alignItems: 'flex-end', gap: '3px' }}>
+                                                <button
+                                                    onClick={() => item.type === 'conv'
+                                                        ? handleShareTo(item.id)
+                                                        : handleShareToGroup(item.id)}
+                                                    disabled={loading || sent
+                                                        || item.adminsOnly}
+                                                    className={sent
+                                                        ? 'btn-secondary' : 'btn-primary'}
+                                                    style={{ padding: '6px 14px',
+                                                        fontSize: '12px', flexShrink: 0,
+                                                        background: item.adminsOnly
+                                                            ? 'var(--border)'
+                                                            : sent
+                                                            ? 'var(--success-bg)'
+                                                            : undefined,
+                                                        color: item.adminsOnly
+                                                            ? 'var(--text-faint)'
+                                                            : sent
+                                                            ? 'var(--success)'
+                                                            : undefined,
+                                                        cursor: (item.adminsOnly || sent)
+                                                            ? 'not-allowed' : 'pointer' }}>
+                                                    {loading ? '...'
+                                                        : sent ? 'Sent ✓' : 'Send'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                });
                             })()}
                         </div>
                     </div>
@@ -1026,63 +1159,41 @@ const PostCard = ({ post }) => {
                 </Portal>
             )}
 
-            {/* ── Delete Confirm Modal ── */}
             {showDeleteConfirm && (
                 <Portal>
-                    <div style={{ position: 'fixed', inset: 0,
-                        background: 'rgba(0,0,0,0.7)',
-                        display: 'flex', alignItems: 'center',
-                        justifyContent: 'center', zIndex: 1100,
-                        backdropFilter: 'blur(6px)' }}
-                        onClick={() => setShowDeleteConfirm(false)}>
-                        <div style={{ background: 'var(--modal-bg)',
-                            border: '1px solid var(--border)',
-                            borderRadius: 'var(--radius-lg)',
-                            padding: '2rem', width: '90%', maxWidth: '320px',
-                            textAlign: 'center',
-                            animation: 'modalIn 0.2s ease forwards' }}
-                            onClick={e => e.stopPropagation()}>
+                    <ConfirmModal
+                        show={showDeleteConfirm}
+                        icon="🗑️"
+                        iconBg="var(--danger-bg)"
+                        title="Delete Post?"
+                        message="This will permanently delete your post and all its comments. This action cannot be undone."
+                        confirmLabel="Yes, Delete Post"
+                        confirmClass="btn-danger"
+                        onConfirm={confirmDelete}
+                        onCancel={() => setShowDeleteConfirm(false)}
+                    />
+                </Portal>
+            )}
+            {showReportModal && (
+             <Portal>
+                <ReportModal
+                    reportedPostId={post.id}
+                    onClose={() => setShowReportModal(false)} />
+             </Portal>
+            )}
 
-                            {/* Icon */}
-                            <div style={{ width: '56px', height: '56px',
-                                background: 'var(--danger-bg)',
-                                borderRadius: '50%', margin: '0 auto 1rem',
-                                display: 'flex', alignItems: 'center',
-                                justifyContent: 'center', fontSize: '24px' }}>
-                                🗑️
-                            </div>
-
-                            <h3 style={{ margin: '0 0 8px',
-                                fontSize: '17px', fontWeight: '700',
-                                color: 'var(--text-primary)' }}>
-                                Delete Post?
-                            </h3>
-                            <p style={{ margin: '0 0 1.5rem',
-                                fontSize: '13px',
-                                color: 'var(--text-muted)',
-                                lineHeight: '1.5' }}>
-                                This will permanently delete your post
-                                and all its comments. This action
-                                cannot be undone.
-                            </p>
-
-                            <div style={{ display: 'flex',
-                                flexDirection: 'column', gap: '8px' }}>
-                                <button onClick={confirmDelete}
-                                    className="btn-danger btn-full"
-                                    style={{ fontSize: '14px',
-                                        fontWeight: '600', padding: '11px' }}>
-                                    Yes, Delete Post
-                                </button>
-                                <button onClick={() =>
-                                    setShowDeleteConfirm(false)}
-                                    className="btn-secondary btn-full"
-                                    style={{ fontSize: '14px', padding: '11px' }}>
-                                    Cancel
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+            {pinError && (
+                <Portal>
+                    <ConfirmModal
+                        show={true}
+                        icon="📌"
+                        iconBg="var(--primary-bg)"
+                        title="Cannot Pin Post"
+                        message={pinError}
+                        confirmLabel="Got it"
+                        confirmClass="btn-primary"
+                        onConfirm={() => setPinError(null)}
+                        onCancel={() => setPinError(null)} />
                 </Portal>
             )}
         </div>
