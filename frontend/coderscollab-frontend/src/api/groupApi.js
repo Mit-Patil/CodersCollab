@@ -31,6 +31,14 @@ export const getGroup = async (token, groupId) => {
     return res.json();
 };
 
+export const getGroupReadReceipts = async (
+        token, groupId, messageId) => {
+    const response = await axios.get(
+        `${BASE_URL}/${groupId}/read-receipts/${messageId}`,
+        getAuthHeader(token));
+    return response.data;
+};
+
 export const searchGroups = async (token, query) => {
     const response = await axios.get(
         `${BASE_URL}/search?query=${query}`,
@@ -64,8 +72,8 @@ export const joinGroup = async (token, groupId) => {
 };
 
 export const leaveGroup = async (token, groupId) => {
-    const response = await axios.post(
-        `${BASE_URL}/${groupId}/leave`, {},
+    const response = await axios.delete(
+        `${BASE_URL}/${groupId}/leave`,
         getAuthHeader(token));
     return response.data;
 };
@@ -175,9 +183,16 @@ export const deleteGroupMessage = async (
 };
 
 export const markGroupAsRead = async (token, groupId) => {
-    const response = await axios.put(
-        `${BASE_URL}/${groupId}/read`, {},
+    await axios.post(
+        `${BASE_URL}/${groupId}/read`,
+        {},
+        getAuthHeader(token));
+};
+
+
+export const getGroupReadStatus = async (token, groupId) => {
+    const response = await axios.get(
+        `${BASE_URL}/${groupId}/read-status`,
         getAuthHeader(token));
     return response.data;
 };
-

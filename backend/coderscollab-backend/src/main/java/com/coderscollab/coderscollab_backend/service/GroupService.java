@@ -13,6 +13,7 @@ import com.coderscollab.coderscollab_backend.dto.*;
 import com.coderscollab.coderscollab_backend.entity.*;
 import com.coderscollab.coderscollab_backend.repository.*;
 import com.coderscollab.coderscollab_backend.security.JwtUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -195,27 +196,55 @@ public class GroupService {
             joinRequestRepository.findByGroupIdAndUserId(
                 groupId, user.getId());
 
-        if (Boolean.TRUE.equals(group.getIsPrivate())) {
-        if (existingReq.isPresent()) {
-            String status = existingReq.get().getStatus();
-            if ("PENDING".equals(status)) {
-                return mapToGroupResponse(group, user);
+            if (Boolean.TRUE.equals(group.getIsPrivate())) {
+                if (existingReq.isPresent()) {
+                    String status = existingReq.get().getStatus();
+                    if ("PENDING".equals(status)) {
+                        return mapToGroupResponse(group, user);
+                    }
+                    // REJECTED or ACCEPTED — reset to PENDING
+                    existingReq.get().setStatus("PENDING");
+                    joinRequestRepository.save(existingReq.get());
+                } else {
+                    joinRequestRepository.save(GroupJoinRequest.builder()
+                        .group(group).user(user)
+                        .status("PENDING").build());
+                }
+                // ← MOVE notification OUTSIDE the else — fires for ALL cases
+                groupMemberRepository.findByGroupIdOrderByRoleDesc(groupId)
+                    .stream()
+                    .filter(m -> "ADMIN".equals(m.getRole()))
+                    .forEach(admin ->
+                        messagingTemplate.convertAndSend(
+                            "/topic/user/" + admin.getUser().getId() + "/inbox",
+                            Map.of(
+                                "eventType", "JOIN_REQUEST",
+                                "groupId", groupId,
+                                "userId", user.getId(),
+                                "username", user.getUsername()
+                            )
+                        )
+                    );
             }
-            existingReq.get().setStatus("PENDING");
-            joinRequestRepository.save(existingReq.get());
-        } else {
-            joinRequestRepository.save(GroupJoinRequest.builder()
-                .group(group).user(user)
-                .status("PENDING").build());
-        }
-    } else {
-        if (existingReq.isPresent()) {
-            joinRequestRepository.delete(existingReq.get());
-        }
-        groupMemberRepository.save(GroupMember.builder()
-            .group(group).user(user).role("MEMBER").build());
-    }
-    return mapToGroupResponse(group, user);
+            else {
+                if (existingReq.isPresent()) {
+                    joinRequestRepository.delete(existingReq.get());
+                }
+                groupMemberRepository.save(GroupMember.builder()
+                    .group(group).user(user).role("MEMBER").build());
+
+                // ← ADD this line:
+                broadcastAndSaveSystemMessage(groupId,
+                    "@" + user.getUsername() + " joined the group");
+
+                broadcastGroupEvent(groupId, Map.of(
+                    "eventType", "MEMBER_JOINED",
+                    "groupId", groupId,
+                    "userId", user.getId(),
+                    "username", user.getUsername()
+                ));
+            }
+        return mapToGroupResponse(group, user);
     }
 
     // ── Leave group ────────────────────────────────────
@@ -229,23 +258,35 @@ public class GroupService {
                 .countByGroupIdAndRole(groupId, "ADMIN");
             long memberCount = groupMemberRepository
                 .countByGroupId(groupId);
-            if (adminCount == 1 && memberCount > 1) {
-                throw new RuntimeException(
-                    "Transfer admin role before leaving");
-            }
+            if (adminCount == 1 && memberCount > 1)
+                throw new IllegalStateException("You are the only admin. Please promote another member to admin before leaving.");
+
         }
 
+        // ── Do ALL broadcasts BEFORE delete ──────────────
+        // 1. Save system message first (user still a member, no FK issues)
+        broadcastAndSaveSystemMessage(groupId,
+            "@" + user.getUsername() + " left the group");
+
+        // 2. Broadcast MEMBER_LEFT event to all members (including leaver)
+        broadcastGroupEvent(groupId, Map.of(
+            "eventType", "MEMBER_LEFT",
+            "groupId", groupId,
+            "userId", user.getId(),
+            "username", user.getUsername()
+        ));
+        // ─────────────────────────────────────────────────
+
+        // NOW delete
         groupMemberRepository.deleteByGroupIdAndUserId(
             groupId, user.getId());
 
-        // ← ADD: also clean up their join request record
         joinRequestRepository.findByGroupIdAndUserId(
                 groupId, user.getId())
             .ifPresent(joinRequestRepository::delete);
 
-        if (groupMemberRepository.countByGroupId(groupId) == 0) {
+        if (groupMemberRepository.countByGroupId(groupId) == 0)
             groupRepository.deleteById(groupId);
-        }
     }
 
     // ── Get members ────────────────────────────────────
@@ -274,13 +315,24 @@ public class GroupService {
                 groupId, targetUserId))
             throw new RuntimeException("User is not a member");
 
-        groupMemberRepository.deleteByGroupIdAndUserId(
-            groupId, targetUserId);
+        User target = userRepository.findById(targetUserId)
+            .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // ── Broadcasts BEFORE delete ──
+        broadcastAndSaveSystemMessage(groupId,
+            "@" + admin.getUsername() + " removed @" + target.getUsername());
+
         broadcastGroupEvent(groupId, Map.of(
             "eventType", "MEMBER_LEFT",
             "groupId", groupId,
-            "userId", targetUserId
+            "userId", targetUserId,
+            "username", target.getUsername(),
+            "removedBy", admin.getUsername()
         ));
+        // ─────────────────────────────
+
+        groupMemberRepository.deleteByGroupIdAndUserId(
+            groupId, targetUserId);
     }
 
     // ── Promote/demote member (admin only) ─────────────
@@ -294,13 +346,23 @@ public class GroupService {
             .findByGroupIdAndUserId(groupId, targetUserId)
             .orElseThrow(() -> new RuntimeException("Member not found"));
 
+        String oldRole = member.getRole();
         member.setRole(newRole);
         groupMemberRepository.save(member);
+
+        // ← ADD: system message for promote/demote
+        String sysContent = "ADMIN".equals(newRole)
+            ? "@" + admin.getUsername() + " promoted @" + member.getUser().getUsername() + " to admin"
+            : "@" + admin.getUsername() + " demoted @" + member.getUser().getUsername() + " to member";
+        broadcastAndSaveSystemMessage(groupId, sysContent);
+
         broadcastGroupEvent(groupId, Map.of(
             "eventType", "MEMBER_ROLE_CHANGED",
             "groupId", groupId,
             "userId", targetUserId,
-            "role", newRole
+            "username", member.getUser().getUsername(),
+            "role", newRole,
+            "changedBy", admin.getUsername()
         ));
         return mapToMemberResponse(member);
     }
@@ -325,22 +387,28 @@ public class GroupService {
         long count = groupMemberRepository.countByGroupId(groupId);
         if (count >= group.getMaxMembers())
             throw new RuntimeException(
-                "Group is full (" + group.getMaxMembers()
-                + "/" + group.getMaxMembers() + " members)");
+                "Group is full — " + count + "/" + group.getMaxMembers()
+                + " members. Increase the limit in Group Settings.");
 
         User target = userRepository.findById(targetUserId)
             .orElseThrow(() -> new RuntimeException("User not found"));
 
         GroupMember member = GroupMember.builder()
             .group(group).user(target).role("MEMBER").build();
+        
         groupMemberRepository.save(member);
+        broadcastAndSaveSystemMessage(groupId,
+            "@" + user.getUsername() + " added @" + target.getUsername());
+        
+        // ← CORRECT: broadcast JOINED with addedBy
         broadcastGroupEvent(groupId, Map.of(
             "eventType", "MEMBER_JOINED",
             "groupId", groupId,
             "userId", target.getId(),
-            "username", target.getUsername()
+            "username", target.getUsername(),
+            "addedBy", user.getUsername()
         ));
-        
+
         return mapToMemberResponse(member);
     }
 
@@ -355,39 +423,68 @@ public class GroupService {
         Group group = groupRepository.findById(groupId)
             .orElseThrow(() -> new RuntimeException("Group not found"));
 
+        // ← Capture BEFORE modifying anything
+        String oldName = group.getName();
+        Boolean oldIsPrivate = group.getIsPrivate();
+        Boolean oldOnlyAdminsCanSend = group.getOnlyAdminsCanSend();
+
         if (req.getMaxMembers() != null) {
-        if (req.getMaxMembers() < 3)
-            throw new RuntimeException(
-                "Group must allow at least 3 members");
-        // Also check current count
-        long currentCount = groupMemberRepository
-            .countByGroupId(groupId);
-        if (req.getMaxMembers() < currentCount)
-            throw new RuntimeException(
-                "Cannot set limit below current member count ("
-                + currentCount + ")");
+            if (req.getMaxMembers() < 3)
+                throw new RuntimeException("Group must allow at least 3 members");
+            long currentCount = groupMemberRepository.countByGroupId(groupId);
+            if (req.getMaxMembers() < currentCount)
+                throw new RuntimeException(
+                    "Cannot set limit below current member count (" + currentCount + ")");
             group.setMaxMembers(req.getMaxMembers());
         }
 
-        if (req.getName() != null)
-            group.setName(req.getName());
-        if (req.getDescription() != null)
-            group.setDescription(req.getDescription());
-        if (req.getIsPrivate() != null)
-            group.setIsPrivate(req.getIsPrivate());
-        if (req.getOnlyAdminsCanSend() != null)
-            group.setOnlyAdminsCanSend(req.getOnlyAdminsCanSend());
-        if (req.getOnlyAdminsCanAdd() != null)
-            group.setOnlyAdminsCanAdd(req.getOnlyAdminsCanAdd());
-        if (req.getMaxMembers() != null)
-            group.setMaxMembers(req.getMaxMembers());
+        if (req.getName() != null) group.setName(req.getName());
+        if (req.getDescription() != null) group.setDescription(req.getDescription());
+        if (req.getIsPrivate() != null) group.setIsPrivate(req.getIsPrivate());
+        if (req.getOnlyAdminsCanSend() != null) group.setOnlyAdminsCanSend(req.getOnlyAdminsCanSend());
+        if (req.getOnlyAdminsCanAdd() != null) group.setOnlyAdminsCanAdd(req.getOnlyAdminsCanAdd());
 
-        if (avatar != null && !avatar.isEmpty()) {
+        if (avatar != null && !avatar.isEmpty())
             group.setAvatarUrl(saveFile(avatar, "group-avatars"));
+
+        Group saved = groupRepository.save(group);
+
+        // ← System messages — now comparisons work correctly
+        if (req.getName() != null && !req.getName().equals(oldName)) {
+            broadcastAndSaveSystemMessage(groupId,
+                "@" + user.getUsername() + " changed the group name to \"" + saved.getName() + "\"");
+        }
+        if (req.getIsPrivate() != null && !req.getIsPrivate().equals(oldIsPrivate)) {
+            broadcastAndSaveSystemMessage(groupId,
+                "@" + user.getUsername() + (saved.getIsPrivate()
+                    ? " made the group private 🔒"
+                    : " made the group public 🌐"));
+        }
+        if (req.getOnlyAdminsCanSend() != null
+                && !req.getOnlyAdminsCanSend().equals(oldOnlyAdminsCanSend)) {
+            broadcastAndSaveSystemMessage(groupId,
+                "@" + user.getUsername() + (saved.getOnlyAdminsCanSend()
+                    ? " restricted messaging to admins only ✍️"
+                    : " allowed all members to send messages"));
+        }
+        if (avatar != null && !avatar.isEmpty()) {
+            broadcastAndSaveSystemMessage(groupId,
+                "@" + user.getUsername() + " updated the group photo");
         }
 
-        groupRepository.save(group);
-        return mapToGroupResponse(group, user);
+        // ← Always broadcast GROUP_UPDATED (not just on name change)
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventType", "GROUP_UPDATED");
+        payload.put("groupId", groupId);
+        payload.put("name", saved.getName());
+        payload.put("description", saved.getDescription() != null ? saved.getDescription() : "");
+        payload.put("isPrivate", saved.getIsPrivate());
+        payload.put("onlyAdminsCanSend", saved.getOnlyAdminsCanSend());
+        payload.put("onlyAdminsCanAdd", saved.getOnlyAdminsCanAdd());
+        payload.put("avatarUrl", saved.getAvatarUrl() != null ? saved.getAvatarUrl() : "");
+        broadcastGroupEvent(groupId, payload);
+
+        return mapToGroupResponse(saved, user);
     }
 
     // ── Delete group (admin only) ──────────────────────
@@ -413,26 +510,58 @@ public class GroupService {
     @Transactional
     public void handleJoinRequest(String token, Long groupId,
             Long requesterId, boolean accept) {
-            User admin = getUserFromToken(token);
-            assertAdmin(groupId, admin.getId());
+        User admin = getUserFromToken(token);
+        assertAdmin(groupId, admin.getId());
 
-            GroupJoinRequest req = joinRequestRepository
-                .findByGroupIdAndUserId(groupId, requesterId)
-                .orElseThrow(() ->
-                    new RuntimeException("Request not found"));
+        GroupJoinRequest req = joinRequestRepository
+            .findByGroupIdAndUserId(groupId, requesterId)
+            .orElseThrow(() ->
+                new RuntimeException("Request not found"));
 
-            if (accept) {
-                req.setStatus("ACCEPTED");
-                joinRequestRepository.save(req);
-                groupMemberRepository.save(GroupMember.builder()
-                    .group(req.getGroup())
-                    .user(req.getUser())
-                    .role("MEMBER").build());
-            } else {
-                req.setStatus("REJECTED");
-                joinRequestRepository.save(req);
+        if (accept) {
+            Group group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new RuntimeException("Group not found"));
+            long currentCount = groupMemberRepository.countByGroupId(groupId);
+            if (currentCount >= group.getMaxMembers()) {
+                throw new RuntimeException(
+                    "Group is full — limit of " + group.getMaxMembers()
+                    + " members reached. Increase the limit in Group Settings.");
             }
+
+            req.setStatus("ACCEPTED");
+            joinRequestRepository.save(req);
+            groupMemberRepository.save(GroupMember.builder()
+                .group(req.getGroup())
+                .user(req.getUser())
+                .role("MEMBER").build());
+
+            broadcastAndSaveSystemMessage(req.getGroup().getId(),
+                "@" + admin.getUsername() + " accepted @"
+                + req.getUser().getUsername() + "'s request");
+
+            broadcastGroupEvent(groupId, Map.of(
+                "eventType", "MEMBER_JOINED",
+                "groupId", groupId,
+                "userId", req.getUser().getId(),
+                "username", req.getUser().getUsername(),
+                "addedBy", admin.getUsername()
+            ));
+
+            messagingTemplate.convertAndSend(
+                "/topic/user/" + req.getUser().getId() + "/inbox",
+                Map.of(
+                    "eventType", "MEMBER_JOINED",
+                    "groupId", groupId,
+                    "userId", req.getUser().getId(),
+                    "username", req.getUser().getUsername(),
+                    "addedBy", admin.getUsername()
+                )
+            );
+        } else {
+            req.setStatus("REJECTED");
+            joinRequestRepository.save(req);
         }
+    }
 
     @Transactional
     public GroupResponse joinGroupByInviteCode(
@@ -458,28 +587,53 @@ public class GroupService {
             joinRequestRepository.findByGroupIdAndUserId(
                 group.getId(), user.getId());
 
-       if (Boolean.TRUE.equals(group.getIsPrivate())) {
-            if (existingReq.isPresent()) {
-                String status = existingReq.get().getStatus();
-                if ("PENDING".equals(status)) {
-                    // Don't throw — just return current state
-                    // Frontend will see hasPendingRequest=true
-                    return mapToGroupResponse(group, user);
+            // In joinGroupByInviteCode, REPLACE the entire private branch:
+            if (Boolean.TRUE.equals(group.getIsPrivate())) {
+                if (existingReq.isPresent()) {
+                    String status = existingReq.get().getStatus();
+                    if ("PENDING".equals(status)) {
+                        return mapToGroupResponse(group, user);
+                    }
+                    existingReq.get().setStatus("PENDING");
+                    joinRequestRepository.save(existingReq.get());
+                } else {
+                    joinRequestRepository.save(GroupJoinRequest.builder()
+                        .group(group).user(user)
+                        .status("PENDING").build());
                 }
-                // ACCEPTED or REJECTED — update to PENDING
-                existingReq.get().setStatus("PENDING");
-                joinRequestRepository.save(existingReq.get());
-            } else {
-                joinRequestRepository.save(GroupJoinRequest.builder()
-                    .group(group).user(user)
-                    .status("PENDING").build());
+                // ← ADD: notify admins (was completely missing here)
+                groupMemberRepository.findByGroupIdOrderByRoleDesc(group.getId())
+                    .stream()
+                    .filter(m -> "ADMIN".equals(m.getRole()))
+                    .forEach(admin ->
+                        messagingTemplate.convertAndSend(
+                            "/topic/user/" + admin.getUser().getId() + "/inbox",
+                            Map.of(
+                                "eventType", "JOIN_REQUEST",
+                                "groupId", group.getId(),
+                                "userId", user.getId(),
+                                "username", user.getUsername()
+                            )
+                        )
+                    );
             }
-        } else {
+         else {
             if (existingReq.isPresent()) {
                 joinRequestRepository.delete(existingReq.get());
             }
             groupMemberRepository.save(GroupMember.builder()
                 .group(group).user(user).role("MEMBER").build());
+
+            // ← ADD this line:
+            broadcastAndSaveSystemMessage(group.getId(),
+                "@" + user.getUsername() + " joined the group");
+
+            broadcastGroupEvent(group.getId(), Map.of(
+                "eventType", "MEMBER_JOINED",
+                "groupId", group.getId(),
+                "userId", user.getId(),
+                "username", user.getUsername()
+            ));
         }
         return mapToGroupResponse(group, user);
     }
@@ -519,6 +673,42 @@ public class GroupService {
             .collect(Collectors.toList());
     }
 
+    public List<Map<String, Object>> getReadReceipts(
+            String token, Long groupId, Long messageId) {
+        User currentUser = getUserFromToken(token);
+        assertMember(groupId, currentUser.getId());
+
+        // Get the message timestamp
+        GroupMessage msg = groupMessageRepository.findById(messageId)
+            .orElseThrow(() -> new RuntimeException("Message not found"));
+
+        // Find all members whose last_read_at >= message timestamp
+        return groupMemberRepository
+            .findByGroupIdOrderByRoleDesc(groupId)
+            .stream()
+            .filter(m -> !m.getUser().getId()
+                .equals(msg.getSender().getId()))
+            .filter(m -> {
+                return messageReadRepository
+                    .findByGroupIdAndUserId(groupId, m.getUser().getId())
+                    .map(r -> !r.getLastReadAt()
+                        .isBefore(msg.getTimestamp()))
+                    .orElse(false);
+            })
+            .map(m -> {
+                UserProfile profile = userProfileRepository
+                    .findByUserId(m.getUser().getId())
+                    .orElse(new UserProfile());
+                Map<String, Object> result = new HashMap<>();
+                result.put("userId", m.getUser().getId());
+                result.put("username", m.getUser().getUsername());
+                result.put("profilePictureUrl",
+                    profile.getProfilePictureUrl());
+                return result;
+            })
+            .collect(Collectors.toList());
+    }
+    
     @Transactional
     public GroupMessageResponse sendMessage(String token,
             Long groupId, String content, Long replyToId) {
@@ -636,6 +826,49 @@ public class GroupService {
         groupMessageRepository.save(msg);
         return mapToMessageResponse(msg);
     }
+    
+    public GroupMessageResponse sharePortfolio(String token,
+            Long groupId, Map<String, Object> data) {
+        User user = getUserFromToken(token);
+        Group group = groupRepository.findById(groupId)
+            .orElseThrow(() -> new RuntimeException("Group not found"));
+        assertMember(groupId, user.getId());
+
+        if (Boolean.TRUE.equals(group.getOnlyAdminsCanSend())
+                && !groupMemberRepository.isAdmin(groupId, user.getId()))
+            throw new RuntimeException("Only admins can send messages");
+
+        String content;
+        try {
+            content = new ObjectMapper().writeValueAsString(data);
+        } catch (Exception e) {
+            content = "{}";
+        }
+
+        GroupMessage msg = GroupMessage.builder()
+            .group(group)
+            .sender(user)
+            .content(content)
+            .messageType("PORTFOLIO")
+            .isDeleted(false)
+            .isEdited(false)
+            .build();
+        groupMessageRepository.save(msg);
+
+        GroupMessageResponse resp = mapToMessageResponse(msg);
+        resp.setEventType("MESSAGE");
+
+        // ── Broadcast to group topic (so active members see it) ──
+        messagingTemplate.convertAndSend(
+            "/topic/group/" + groupId, resp);
+
+        // ── Broadcast to each member's inbox (so group list updates) ──
+        getMemberIds(groupId).forEach(memberId ->
+            messagingTemplate.convertAndSend(
+                "/topic/user/" + memberId + "/inbox", resp));
+
+        return resp;
+    }
 
     @Transactional
     public void deleteMessage(String token,
@@ -668,8 +901,70 @@ public class GroupService {
     public void markAsRead(String token, Long groupId) {
         User user = getUserFromToken(token);
         assertMember(groupId, user.getId());
+
+        // Use upsert (your existing working query)
         messageReadRepository.upsertLastRead(
             groupId, user.getId(), LocalDateTime.now());
+
+        // Fetch back the saved record to get exact timestamp
+        LocalDateTime readAt = messageReadRepository
+            .findByGroupIdAndUserId(groupId, user.getId())
+            .map(r -> r.getLastReadAt())
+            .orElse(LocalDateTime.now());
+
+        // Broadcast GROUP_READ to all OTHER members
+        Map<String, Object> event = new HashMap<>();
+        event.put("eventType", "GROUP_READ");
+        event.put("groupId", groupId);
+        event.put("userId", user.getId());
+        event.put("username", user.getUsername());
+        event.put("lastReadAt", readAt.toString());
+
+        // Include profilePictureUrl so frontend can show avatar instantly
+        userProfileRepository.findByUserId(user.getId())
+            .ifPresent(p -> event.put("profilePictureUrl",
+                p.getProfilePictureUrl() != null
+                    ? p.getProfilePictureUrl() : ""));
+
+        groupMemberRepository
+            .findByGroupIdOrderByRoleDesc(groupId)
+            .stream()
+            .filter(m -> !m.getUser().getId().equals(user.getId()))
+            .forEach(m ->
+                messagingTemplate.convertAndSend(
+                    "/topic/user/" + m.getUser().getId() + "/inbox",
+                    event));
+    }   
+    
+    
+    public List<Map<String, Object>> getGroupReadStatus(
+            String token, Long groupId) {
+        User currentUser = getUserFromToken(token);
+        assertMember(groupId, currentUser.getId());
+
+        return groupMemberRepository
+            .findByGroupIdOrderByRoleDesc(groupId)
+            .stream()
+            // exclude the current user themselves
+            .filter(m -> !m.getUser().getId()
+                .equals(currentUser.getId()))
+            .map(m -> {
+                UserProfile profile = userProfileRepository
+                    .findByUserId(m.getUser().getId())
+                    .orElse(new UserProfile());
+                Map<String, Object> result = new HashMap<>();
+                result.put("userId", m.getUser().getId());
+                result.put("username", m.getUser().getUsername());
+                result.put("profilePictureUrl",
+                    profile.getProfilePictureUrl());
+                // lastReadAt — null if never read
+                messageReadRepository
+                    .findByGroupIdAndUserId(groupId, m.getUser().getId())
+                    .ifPresent(r -> result.put("lastReadAt",
+                        r.getLastReadAt().toString()));
+                return result;
+            })
+            .collect(Collectors.toList());
     }
 
     // ── Helper methods for WS controller ──────────────
@@ -698,7 +993,41 @@ public class GroupService {
             StandardCopyOption.REPLACE_EXISTING);
         return "/uploads/" + folder + "/" + fileName;
     }
+    
+    private void broadcastAndSaveSystemMessage(Long groupId, String content) {
+        Group group = groupRepository.findById(groupId).orElse(null);
+        if (group == null) return;
 
+        User sender = groupMemberRepository
+            .findByGroupIdOrderByRoleDesc(groupId)
+            .stream()
+            .filter(m -> "ADMIN".equals(m.getRole()))
+            .map(GroupMember::getUser)
+            .findFirst()
+            .orElseGet(() -> groupMemberRepository
+                .findByGroupIdOrderByRoleDesc(groupId)
+                .stream()
+                .map(GroupMember::getUser)
+                .findFirst()
+                .orElse(null));
+
+        if (sender == null) return;
+
+        GroupMessage sysMsg = GroupMessage.builder()
+            .group(group)
+            .sender(sender)
+            .content(content)
+            .messageType("SYSTEM")
+            .isDeleted(false)
+            .isEdited(false)
+            .build();
+        groupMessageRepository.save(sysMsg);
+
+        GroupMessageResponse resp = mapToMessageResponse(sysMsg);
+        resp.setEventType("MESSAGE");
+
+        messagingTemplate.convertAndSend("/topic/group/" + groupId, resp);
+    }
     // ── Mappers ────────────────────────────────────────
     
     private GroupJoinRequestResponse mapToJoinRequestResponse(
@@ -781,17 +1110,34 @@ public class GroupService {
             .isRejected(isRejected)          // ← ADD
             .memberCount(memberCount)
             .unreadCount(unreadCount)
-            .lastMessage(lastMsg.map(m ->
-                Boolean.TRUE.equals(m.getDeletedForEveryone())
-                    ? "This message was deleted"
-                    : "IMAGE".equals(m.getMessageType()) ? "📷 Image"
-                    : "VIDEO".equals(m.getMessageType()) ? "🎥 Video"
-                    : "FILE".equals(m.getMessageType()) ? "📎 File"
-                    : "POST".equals(m.getMessageType())
-                        ? "Shared a post"
-                    : m.getContent()).orElse("No messages yet"))
-            .lastMessageTime(lastMsg
-                .map(GroupMessage::getTimestamp).orElse(null))
+            .lastMessage(isMember ? lastMsg.map(m -> {
+                if (Boolean.TRUE.equals(m.getDeletedForEveryone()))
+                    return "This message was deleted";
+                switch (m.getMessageType() != null ? m.getMessageType() : "TEXT") {
+                    case "IMAGE": return "📷 Image";
+                    case "VIDEO": return "🎥 Video";
+                    case "FILE":  return "📎 File";
+                    case "POST":  return "Shared a post";
+                    case "SYSTEM": return m.getContent();
+                    case "PORTFOLIO": {
+                        try {
+                            com.fasterxml.jackson.databind.JsonNode node =
+                                new com.fasterxml.jackson.databind.ObjectMapper()
+                                    .readTree(m.getContent());
+                            String title = node.has("title")
+                                ? node.get("title").asText() : null;
+                            return "🚀 " + (title != null && !title.isEmpty()
+                                ? title : "Shared a portfolio");
+                        } catch (Exception e) {
+                            return "🚀 Shared a portfolio";
+                        }
+                    }
+                    default: return m.getContent();
+                }
+            }).orElse("No messages yet") : null)
+            .lastMessageTime(isMember
+                ? lastMsg.map(GroupMessage::getTimestamp).orElse(null)
+                : null)
             .build();
     }
 
@@ -811,6 +1157,8 @@ public class GroupService {
             .muted(member.getMuted())
             .mutedUntil(member.getMutedUntil())
             .joinedAt(member.getJoinedAt())
+            .isVerified(profile.getIsVerified() != null
+            ? profile.getIsVerified() : false)
             .build();
     }
 

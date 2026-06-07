@@ -99,6 +99,21 @@ public class MessagingController {
         broadcastNew(token, conversationId, m);
         return ResponseEntity.ok(m);
     }
+    
+    
+    @PostMapping("/{convId}/share-portfolio")
+    public ResponseEntity<?> sharePortfolio(
+            @RequestHeader("Authorization") String token,
+            @PathVariable Long convId,
+            @RequestBody Map<String, Object> body) {
+        try {
+            return ResponseEntity.ok(
+                messagingService.sharePortfolio(token, convId, body));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
+    }
 
     // ── Edit ───────────────────────────────────────────────────────────────
     @PutMapping("/{messageId}/edit")

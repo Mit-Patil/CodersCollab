@@ -13,6 +13,7 @@ import com.coderscollab.coderscollab_backend.dto.*;
 import com.coderscollab.coderscollab_backend.entity.*;
 import com.coderscollab.coderscollab_backend.repository.*;
 import com.coderscollab.coderscollab_backend.security.JwtUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -20,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -212,6 +214,35 @@ public class MessagingService {
         messageRepository.save(message);
         return mapToMessageResponse(message, currentUser);
     }
+    
+    public MessageResponse sharePortfolio(String token,
+            Long convId, Map<String, Object> data) {
+        User currentUser = getUserFromToken(token);
+        Conversation conversation = conversationRepository
+            .findById(convId)
+            .orElseThrow(() ->
+                new RuntimeException("Conversation not found"));
+
+        String content;
+        try {
+            content = new ObjectMapper().writeValueAsString(data);
+        } catch (Exception e) {
+            content = "{}";
+        }
+
+        Message message = Message.builder()
+            .conversation(conversation)
+            .sender(currentUser)
+            .content(content)
+            .messageType("PORTFOLIO")
+            .isRead(false)
+            .isDeleted(false)
+            .isEdited(false)
+            .timestamp(LocalDateTime.now())
+            .build();
+        messageRepository.save(message);
+        return mapToMessageResponse(message, currentUser);
+    }
 
     public void deleteMessage(String token, Long messageId, boolean forEveryone) {
         User currentUser = getUserFromToken(token);
@@ -243,25 +274,45 @@ public class MessagingService {
         UserProfile otherProfile = userProfileRepository
                 .findByUserId(otherUser.getId()).orElse(new UserProfile());
         String lastMessage = messageRepository.findLastMessage(conv.getId())
-                .map(m -> {
-                    if (Boolean.TRUE.equals(m.getDeletedForEveryone())) return "This message was deleted";
-                    if ("POST".equals(m.getMessageType()))   return "Shared a post";
-                    if ("IMAGE".equals(m.getMessageType()))  return "📷 Image";
-                    if ("VIDEO".equals(m.getMessageType()))  return "🎥 Video";
-                    if ("FILE".equals(m.getMessageType()))   return "📎 " + m.getContent();
-                    return m.getContent();
-                }).orElse("No messages yet");
+            .map(m -> {
+                if (Boolean.TRUE.equals(m.getDeletedForEveryone()))
+                    return "This message was deleted";
+                if ("POST".equals(m.getMessageType()))      return "Shared a post";
+                if ("IMAGE".equals(m.getMessageType()))     return "📷 Image";
+                if ("VIDEO".equals(m.getMessageType()))     return "🎥 Video";
+                if ("FILE".equals(m.getMessageType()))      return "📎 " + m.getContent();
+                if ("PORTFOLIO".equals(m.getMessageType())) {
+                    try {
+                        com.fasterxml.jackson.databind.JsonNode node =
+                            new com.fasterxml.jackson.databind.ObjectMapper()
+                                .readTree(m.getContent());
+                        String title = node.has("title")
+                            ? node.get("title").asText() : null;
+                        return "🚀 " + (title != null && !title.isEmpty()
+                            ? title : "Shared a portfolio");
+                    } catch (Exception e) {
+                        return "🚀 Shared a portfolio";
+                    }
+                }
+                return m.getContent();
+            }).orElse("No messages yet");
+        
         LocalDateTime lastMessageTime = messageRepository.findLastMessage(conv.getId())
                 .map(Message::getTimestamp).orElse(conv.getCreatedAt());
         long unreadCount = messageRepository
                 .countByConversationIdAndIsReadFalseAndSenderIdNot(conv.getId(), currentUser.getId());
         return ConversationResponse.builder()
-                .id(conv.getId()).otherUserId(otherUser.getId())
+                .id(conv.getId())
+                .otherUserId(otherUser.getId())
                 .otherUsername(otherUser.getUsername())
                 .otherFullName(otherProfile.getFullName())
                 .otherProfilePicture(otherProfile.getProfilePictureUrl())
-                .lastMessage(lastMessage).lastMessageTime(lastMessageTime)
-                .unreadCount(unreadCount).build();
+                .lastMessage(lastMessage)
+                .lastMessageTime(lastMessageTime)
+                .unreadCount(unreadCount)
+                .otherIsVerified(otherProfile.getIsVerified() != null
+                ? otherProfile.getIsVerified() : false)
+                .build();
     }
 
     private MessageResponse mapToMessageResponse(Message message, User currentUser) {

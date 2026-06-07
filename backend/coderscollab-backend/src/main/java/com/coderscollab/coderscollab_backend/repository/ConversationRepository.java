@@ -16,6 +16,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ConversationRepository
         extends JpaRepository<Conversation, Long> {
@@ -30,4 +32,10 @@ public interface ConversationRepository
            "c.user1.id = :userId OR c.user2.id = :userId " +
            "ORDER BY c.createdAt DESC")
     List<Conversation> findAllByUserId(@Param("userId") Long userId);
+    
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM Conversation c WHERE " +
+        "c.user1.id = :userId OR c.user2.id = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
 }

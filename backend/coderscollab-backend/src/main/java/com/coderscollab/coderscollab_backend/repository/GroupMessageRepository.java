@@ -49,4 +49,8 @@ public interface GroupMessageRepository
     long countUnreadMessages(
         @Param("groupId") Long groupId,
         @Param("userId") Long userId);
+    
+    long countByGroupId(Long groupId);
+    
+    List<GroupMessage> findTop5ByGroupIdOrderByTimestampDesc(Long groupId);
 }

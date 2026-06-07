@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef,
+    useImperativeHandle, forwardRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import {
     getMembers, removeMember, updateMemberRole,
@@ -7,6 +8,7 @@ import {
     updateGroup
 } from '../../api/groupApi';
 import * as M from '../../styles/mixins';
+import VerifiedBadge from '../common/VerifiedBadge';
 
 const BASE = 'http://localhost:8080';
 
@@ -39,18 +41,27 @@ const AddMemberSearch = ({ token, groupId, currentMembers,
             const res = await fetch(
                 `${BASE}/api/groups/${groupId}/members/${userId}`,
                 { method: 'POST',
-                    headers: { Authorization: `Bearer ${token}` }});
+                headers: { Authorization: `Bearer ${token}` }});
+
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (_) {}
+
             if (res.ok) {
-                const member = await res.json();
-                onAdded(member);
+                onAdded(data);
                 setResults(p => p.filter(u => u.id !== userId));
                 setQuery('');
                 setResults([]);
             } else {
-                const data = await res.json().catch(() => ({}));
-                onError(data.message || 'Could not add member');
+                // Log so you can see exact backend message
+                console.log('[handleAdd] error response:', res.status, data);
+                onError(data.message || data.error || `Error ${res.status}`);
             }
-        } catch (e) { console.error(e); }
+        } catch (e) {
+            console.error('[handleAdd] network error:', e);
+            onError('Network error. Please try again.');
+        }
     };
 
     return (
@@ -118,10 +129,14 @@ const AddMemberSearch = ({ token, groupId, currentMembers,
                                 <p style={{ margin: 0, fontSize: '12px',
                                     fontWeight: '600',
                                     color: 'var(--text-primary)',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap' }}>
-                                    @{u.username}
+                                    display: 'flex', alignItems: 'center',
+                                    gap: '4px' }}>
+                                    <span style={{ overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap' }}>
+                                        @{u.username}
+                                    </span>
+                                    {u.isVerified && <VerifiedBadge size={12} />}
                                 </p>
                                 {u.fullName && (
                                     <p style={{ margin: 0,
@@ -241,15 +256,18 @@ const MemberRow = ({ m, isAdmin, currentUserId, currentUsername,
                     <p style={{ margin: 0, fontSize: '13px',
                         fontWeight: '600',
                         color: 'var(--text-primary)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap' }}>
-                        @{m.username}
+                        display: 'flex', alignItems: 'center',
+                        gap: '4px' }}>
+                        <span style={{ overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap' }}>
+                            @{m.username}
+                        </span>
+                        {m.isVerified && <VerifiedBadge size={13} />}
                         {isSelf && (
                             <span style={{ color: 'var(--text-faint)',
                                 fontWeight: '400',
-                                fontSize: '11px',
-                                marginLeft: '4px' }}>
+                                fontSize: '11px' }}>
                                 (You)
                             </span>
                         )}
@@ -375,8 +393,8 @@ const MemberRow = ({ m, isAdmin, currentUserId, currentUsername,
 };
 
 // ── Main Panel ─────────────────────────────────────────
-const GroupInfoPanel = ({ group, wsEvent, onClose,
-    onGroupUpdated, onMembersChanged, onGroupDeleted, onLeft }) => {
+const GroupInfoPanel = forwardRef(({ group, wsEvent, onClose,
+    onGroupUpdated, onMembersChanged, onGroupDeleted, onLeft }, ref) => {
     const { token, user } = useAuth();
     const [members, setMembers] = useState([]);
     const [filteredMembers, setFilteredMembers] = useState([]);
@@ -404,6 +422,42 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
     const [confirmModal, setConfirmModal] = useState(null);
     const [linkCopied, setLinkCopied] = useState(false);
 
+    useImperativeHandle(ref, () => ({
+        addRequest: (userId, username) => {
+            // Step 1: Add optimistic entry instantly
+            setRequests(prev => {
+                if (prev.find(r => Number(r.userId) === Number(userId)))
+                    return prev;
+                return [...prev, {
+                    id: `temp-${userId}-${Date.now()}`,
+                    userId: Number(userId),
+                    username: username || '',
+                    fullName: '',
+                    profilePictureUrl: null,
+                    status: 'PENDING'
+                }];
+            });
+
+            // Step 2: Fetch real profile in background and update
+            fetch(`http://localhost:8080/api/profile/${username}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            })
+            .then(r => r.json())
+            .then(profile => {
+                setRequests(prev => prev.map(r =>
+                    Number(r.userId) === Number(userId)
+                        ? {
+                            ...r,
+                            fullName: profile.fullName || '',
+                            profilePictureUrl: profile.profilePictureUrl || null
+                        }
+                        : r
+                ));
+            })
+            .catch(() => {});
+        }
+    }));
+
 
     const isAdmin = group.isAdmin || group.admin;
     const canAddMembers = isAdmin || !group.onlyAdminsCanAdd;
@@ -425,38 +479,59 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
         }
     }, [memberSearch, members]);
 
-        useEffect(() => {
-            if (!wsEvent) return;
-            if (Number(wsEvent.groupId) !== Number(group.id)) return;
-            if (wsEvent.type === 'MEMBER_JOINED' ||
-                wsEvent.type === 'MEMBER_LEFT') {
-                loadMembers();
-            }
-            if (wsEvent.type === 'MEMBER_ROLE_CHANGED') {
-                loadMembers();
-            }
-        }, [wsEvent]);
+    const processedWsEvents = useRef(new Set());
 
-    // Add inside GroupInfoPanel, after existing useEffect
     useEffect(() => {
-        if (!isAdmin) return;
-        // Poll for new requests every 30s
-        const interval = setInterval(() => {
-            if (tab === 'requests') loadRequests();
-        }, 30000);
-        return () => clearInterval(interval);
-    }, [isAdmin, tab]);
+        if (!wsEvent) return;
+        if (Number(wsEvent.groupId) !== Number(group.id)) return;
+        
+        // Deduplicate by ts to prevent double-firing
+        const eventKey = `${wsEvent.type}-${wsEvent.ts}`;
+        if (processedWsEvents.current.has(eventKey)) return;
+        processedWsEvents.current.add(eventKey);
+        // Clean old keys to prevent memory leak
+        if (processedWsEvents.current.size > 50) {
+            processedWsEvents.current.clear();
+        }
 
-    // In GroupInfoPanel, update loadMembers to also notify parent:
+        if (wsEvent.type === 'MEMBER_JOINED' ||
+            wsEvent.type === 'MEMBER_LEFT' ||
+            wsEvent.type === 'MEMBER_ROLE_CHANGED') {
+            loadMembers();
+            onMembersChanged?.();
+        }
+
+        if (wsEvent.type === 'JOIN_REQUEST') {
+            setRequests(prev => {
+                const uid = Number(wsEvent.userId);
+                if (prev.find(r => Number(r.userId) === uid)) return prev;
+                return [...prev, {
+                    id: `temp-${uid}-${wsEvent.ts}`,
+                    userId: uid,
+                    username: wsEvent.username || '',
+                    fullName: '',
+                    profilePictureUrl: null,
+                    status: 'PENDING'
+                }];
+            });
+        }
+
+        if (wsEvent.type === 'GROUP_UPDATED' && !editMode) {
+            setEditName(group.name);
+            setEditDesc(group.description || '');
+            setEditPrivate(group.isPrivate);
+            setEditAdminSend(group.onlyAdminsCanSend);
+            setEditAdminAdd(group.onlyAdminsCanAdd);
+            setEditMaxMembers(group.maxMembers || 100);
+        }
+    }, [wsEvent]);
+
+
     const loadMembers = async () => {
         try {
             const data = await getMembers(token, group.id);
             setMembers(data);
             setFilteredMembers(data);
-            // Notify parent of new member count
-            // if (onMembersChanged) {
-            //     onMembersChanged(data.length);
-            // }
         } catch (e) { console.error(e); }
         finally { setLoading(false); }
     };
@@ -479,14 +554,33 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
         } catch (e) { console.error(e); }
     };
 
-    // After accepting a join request:
     const handleAccept = async (userId) => {
         try {
             await acceptJoinRequest(token, group.id, userId);
             setRequests(p => p.filter(r => r.userId !== userId));
-            await loadMembers();   // refresh panel member list
-            onMembersChanged?.();  // ← update count in header
-        } catch (e) { console.error(e); }
+            await loadMembers();
+            onMembersChanged?.();
+        } catch (e) {
+            const msg = e.response?.data?.message
+                || e.message || 'Could not accept request';
+            const isFull = msg.toLowerCase().includes('full')
+                || msg.toLowerCase().includes('limit');
+            setConfirmModal({
+                icon: isFull ? '👥' : '⚠️',
+                iconBg: isFull
+                    ? 'var(--primary-bg)' : 'var(--danger-bg)',
+                title: isFull ? 'Group is Full' : 'Error',
+                message: isFull
+                    ? `The group has reached its member limit. Increase the limit in Group Settings before accepting more requests.`
+                    : msg,
+                confirmLabel: isFull ? 'Open Settings' : 'Got it',
+                confirmClass: 'btn-primary',
+                onConfirm: () => {
+                    setConfirmModal(null);
+                    if (isFull && isAdmin) setEditMode(true);
+                }
+            });
+        }
     };
 
     const handleConfirmRemove = (userId, username) => {
@@ -527,7 +621,7 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
             icon: '🚪',
             iconBg: 'var(--hover-bg)',
             title: 'Leave Group',
-            message: `Are you sure you want to leave "${group.name}"? You'll need to be invited back to rejoin.`,
+            message: `Are you sure you want to leave "${group.name}"?`,
             confirmLabel: 'Leave Group',
             confirmClass: 'btn-danger',
             onConfirm: async () => {
@@ -537,12 +631,31 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
                     setConfirmModal(null);
                     onLeft();
                 } catch (e) {
-                    setConfirmModal(p => ({
-                        ...p,
-                        loading: false,
-                        error: e.response?.data?.message
-                            || e.message
-                    }));
+                    // ← Extract message from response
+                    const msg = e.response?.data?.message
+                        || e.message
+                        || 'Could not leave group';
+                    
+                    const isOnlyAdmin = msg.toLowerCase().includes('only admin')
+                        || msg.toLowerCase().includes('promote');
+
+                    setConfirmModal({
+                        icon: isOnlyAdmin ? '👑' : '⚠️',
+                        iconBg: isOnlyAdmin
+                            ? 'var(--primary-bg)' : 'var(--danger-bg)',
+                        title: isOnlyAdmin
+                            ? 'Cannot Leave Group' : 'Error',
+                        message: isOnlyAdmin
+                            ? 'You are the only admin. Please promote another member to admin before leaving the group.'
+                            : msg,
+                        confirmLabel: isOnlyAdmin
+                            ? 'Go to Members' : 'Got it',
+                        confirmClass: 'btn-primary',
+                        onConfirm: () => {
+                            setConfirmModal(null);
+                            if (isOnlyAdmin) setTab('members');
+                        }
+                    });
                 }
             }
         });
@@ -558,6 +671,8 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
             confirmClass: 'btn-danger',
             onConfirm: async () => {
                 setConfirmModal(p => ({ ...p, loading: true }));
+                console.log('[DEBUG] token:', token);        // ← ADD
+                console.log('[DEBUG] group.id:', group.id);  // ← ADD
                 try {
                     await deleteGroup(token, group.id);
                     setConfirmModal(null);
@@ -1012,16 +1127,20 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
                                 setMembers(p => [...p, newMember]);
                             }}
                             onError={(msg) => {
+                                const isFull = msg.toLowerCase().includes('full');
                                 setConfirmModal({
-                                    icon: msg.toLowerCase().includes('full')
-                                        ? '🚫' : '⚠️',
-                                    iconBg: 'var(--danger-bg)',
-                                    title: msg.toLowerCase().includes('full')
-                                        ? 'Group is Full' : 'Could Not Add Member',
-                                    message: msg,
-                                    confirmLabel: 'Got it',
+                                    icon: isFull ? '👥' : '⚠️',
+                                    iconBg: isFull ? 'var(--primary-bg)' : 'var(--danger-bg)',
+                                    title: isFull ? 'Group is Full' : 'Could Not Add Member',
+                                    message: isFull
+                                        ? `This group has reached its member limit. To add more members, increase the limit in Group Settings. Or Contact Group Admin`
+                                        : msg,
+                                    confirmLabel: isFull ? 'Open Settings' : 'Got it',
                                     confirmClass: 'btn-primary',
-                                    onConfirm: () => setConfirmModal(null)
+                                    onConfirm: () => {
+                                        setConfirmModal(null);
+                                        if (isFull && isAdmin) setEditMode(true); // ← opens edit mode directly
+                                    }
                                 });
                             }} />
                         )}
@@ -1081,41 +1200,57 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
                                     alignItems: 'center',
                                     gap: '10px',
                                     padding: '10px 16px',
-                                    borderBottom:
-                                        '1px solid var(--border-light)' }}>
-                                <div style={M.getAvatar(38,
-                                    r.profilePictureUrl
-                                        ? `${BASE}${r.profilePictureUrl}`
-                                        : null)}>
-                                    {!r.profilePictureUrl
-                                        && r.username?.[0]?.toUpperCase()}
+                                    borderBottom: '1px solid var(--border-light)' }}>
+
+                                {/* Clickable avatar + info */}
+                                <div
+                                    onClick={() => window.location.href = `/user/${r.username}`}
+                                    style={{ display: 'flex', alignItems: 'center',
+                                        gap: '10px', flex: 1, minWidth: 0,
+                                        cursor: 'pointer' }}>
+                                    <div style={M.getAvatar(38,
+                                        r.profilePictureUrl
+                                            ? `http://localhost:8080${r.profilePictureUrl}`
+                                            : null)}>
+                                        {!r.profilePictureUrl
+                                            && r.username?.[0]?.toUpperCase()}
+                                    </div>
+                                    <div style={{ minWidth: 0 }}>
+                                        <p style={{ margin: 0,
+                                            fontSize: '13px',
+                                            fontWeight: '600',
+                                            color: 'var(--text-primary)',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
+                                            whiteSpace: 'nowrap' }}>
+                                            @{r.username}
+                                        </p>
+                                        {r.fullName && (
+                                            <p style={{ margin: 0,
+                                                fontSize: '11px',
+                                                color: 'var(--text-muted)',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                whiteSpace: 'nowrap' }}>
+                                                {r.fullName}
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <p style={{ margin: 0,
-                                        fontSize: '13px',
-                                        fontWeight: '600',
-                                        color: 'var(--text-primary)' }}>
-                                        @{r.username}
-                                    </p>
-                                    <p style={{ margin: 0,
-                                        fontSize: '11px',
-                                        color: 'var(--text-muted)' }}>
-                                        {r.fullName}
-                                    </p>
-                                </div>
-                                <div style={{ display: 'flex',
-                                    gap: '4px' }}>
+
+                                {/* Accept/Reject buttons */}
+                                <div style={{ display: 'flex', gap: '4px',
+                                    flexShrink: 0 }}>
                                     <button
-                                        onClick={() =>
-                                            handleAccept(r.userId)}
+                                        onClick={() => handleAccept(r.userId)}
                                         className="btn-primary"
                                         style={{ padding: '4px 8px',
                                             fontSize: '10px' }}>
                                         Accept
                                     </button>
                                     <button
-                                        onClick={() =>
-                                            handleReject(r.userId, r.username)}
+                                        onClick={() => handleReject(
+                                            r.userId, r.username)}
                                         className="btn-danger"
                                         style={{ padding: '4px 8px',
                                             fontSize: '10px' }}>
@@ -1216,6 +1351,6 @@ const GroupInfoPanel = ({ group, wsEvent, onClose,
                 )}
         </div>
     );
-};
 
+});
 export default GroupInfoPanel;

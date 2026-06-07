@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import Navbar from '../common/Navbar';
-
 const BASE = 'http://localhost:8080';
 
 const GroupJoinPage = () => {
@@ -136,7 +134,6 @@ const GroupJoinPage = () => {
 
     return (
         <div className="page">
-            <Navbar active="" />
             <div style={{ display: 'flex', alignItems: 'center',
                 justifyContent: 'center',
                 minHeight: 'calc(100vh - 64px)',

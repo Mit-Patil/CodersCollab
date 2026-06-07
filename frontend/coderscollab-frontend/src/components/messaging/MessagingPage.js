@@ -1,12 +1,14 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef,
+    useImperativeHandle, forwardRef,useCallback  } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getMessages, sendMedia, markAsRead, getAllConversations,
     forwardMessage, deleteMessage, editMessage }
     from '../../api/messagingApi';
-import Navbar from '../common/Navbar';
 import * as M from '../../styles/mixins';
 import useWebSocket from '../../hooks/useWebSocket';
-
+import VerifiedBadge from '../common/VerifiedBadge';
+import ReportModal from '../common/ReportModal';
+    
 import { getMyGroups, getGroupMessages, sendGroupMessage,
     sendGroupMedia, editGroupMessage, deleteGroupMessage,
     markGroupAsRead, joinGroup, searchGroups, getGroup }
@@ -25,30 +27,22 @@ const timeAgo = (d) => {
     return `${Math.floor(s / 86400)}d ago`;
 };
 
-const convLastMsgText = (msg) => {
-    if (!msg) return '';
-    if (msg.deletedForEveryone) return 'This message was deleted';
-    if (msg.messageType === 'SYSTEM') {
-        return (
-            <div key={msg.id} style={{ textAlign: 'center',
-                margin: '8px 0' }}>
-                <span style={{ fontSize: '11px',
-                    color: 'var(--text-faint)',
-                    background: 'var(--hover-bg)',
-                    padding: '4px 12px',
-                    borderRadius: '20px',
-                    display: 'inline-block' }}>
-                    {msg.content}
-                </span>
-            </div>
-        );
-    }
-    if (msg.messageType === 'IMAGE') return '📷 Image';
-    if (msg.messageType === 'VIDEO') return '🎥 Video';
-    if (msg.messageType === 'FILE')  return '📎 File';
-    if (msg.messageType === 'POST')  return 'Shared a post';
-    return msg.content || '';
-};
+    const convLastMsgText = (msg) => {
+        if (!msg) return '';
+        if (msg.deletedForEveryone) return 'This message was deleted';
+        if (msg.messageType === 'SYSTEM') return msg.content || '';
+        if (msg.messageType === 'IMAGE') return '📷 Image';
+        if (msg.messageType === 'VIDEO') return '🎥 Video';
+        if (msg.messageType === 'FILE')  return '📎 File';
+        if (msg.messageType === 'POST')  return 'Shared a post';
+        if (msg.messageType === 'PORTFOLIO') {
+            try {
+                const d = JSON.parse(msg.content || '{}');
+                return `🚀 ${d.title || 'Shared a portfolio'}`;
+            } catch { return '🚀 Shared a portfolio'; }
+        }
+        return msg.content || '';
+    };
 
 // ── Sub-components ──────────────────────────────────────────────────────────
 
@@ -156,16 +150,21 @@ const MediaPanel = ({ messages, onClose, initialTab = 'media' }) => {
         !m.deletedForEveryone &&
         m.messageType === 'POST' && m.sharedPostId);
 
+    const portfolioItems = messages.filter(m =>
+        !m.deletedForEveryone &&
+        m.messageType === 'PORTFOLIO');
+
     const linkItems = messages.filter(m =>
         !m.deletedForEveryone &&
         m.messageType === 'TEXT' &&
         m.content?.match(/https?:\/\/[^\s]+/));
 
     const tabs = [
-        { key: 'media',  label: `Media`,  count: mediaItems.length },
-        { key: 'files',  label: `Files`,  count: fileItems.length },
-        { key: 'posts',  label: `Posts`,  count: postItems.length },
-        { key: 'links',  label: `Links`,  count: linkItems.length },
+        { key: 'media',     label: 'Media',      count: mediaItems.length },
+        { key: 'files',     label: 'Files',      count: fileItems.length },
+        { key: 'posts',     label: 'Posts',      count: postItems.length },
+        { key: 'portfolio', label: 'Portfolios', count: portfolioItems.length },
+        { key: 'links',     label: 'Links',      count: linkItems.length },
     ];
 
     return (
@@ -399,6 +398,111 @@ const MediaPanel = ({ messages, onClose, initialTab = 'media' }) => {
                     )
                 )}
 
+                {/* Portfolios */}
+                {tab === 'portfolio' && (
+                    portfolioItems.length === 0 ? (
+                        <EmptyState icon="🚀" text="No portfolios shared yet" />
+                    ) : (
+                        <div style={{ display: 'flex',
+                            flexDirection: 'column', gap: '8px' }}>
+                            {portfolioItems.map(m => {
+                                let data = {};
+                                try { data = JSON.parse(m.content || '{}'); }
+                                catch (_) {}
+                                const tags = (data.techStack || '')
+                                    .split(',').map(s => s.trim()).filter(Boolean);
+                                return (
+                                    <div key={m.id}
+                                        onClick={() => {
+                                            const owner = data.username || m.senderUsername;
+                                            const url = data.projectId
+                                                ? `/user/${owner}/portfolio#project-${data.projectId}`
+                                                : `/user/${owner}/portfolio`;
+                                            window.location.href = url;
+                                        }}
+                                        style={{ background: 'var(--input-bg)',
+                                            border: '1px solid var(--border)',
+                                            borderRadius: 'var(--radius-md)',
+                                            overflow: 'hidden', cursor: 'pointer',
+                                            transition: 'border-color 0.15s' }}
+                                        onMouseOver={e =>
+                                            e.currentTarget.style.borderColor = 'var(--primary)'}
+                                        onMouseOut={e =>
+                                            e.currentTarget.style.borderColor = 'var(--border)'}>
+
+                                        {/* Header */}
+                                        <div style={{ padding: '8px 10px',
+                                            background: 'rgba(55,138,221,0.05)',
+                                            borderBottom: '1px solid var(--border-light)',
+                                            display: 'flex', alignItems: 'center',
+                                            gap: '8px' }}>
+                                            <span style={{ fontSize: '18px' }}>
+                                                {LANG_EMOJI[data.language] || '💻'}
+                                            </span>
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <p style={{ margin: 0,
+                                                    fontSize: '12px', fontWeight: '700',
+                                                    color: 'var(--text-primary)',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    whiteSpace: 'nowrap' }}>
+                                                    {data.title || 'Portfolio Project'}
+                                                </p>
+                                                {data.language && (
+                                                    <span style={{ fontSize: '9px',
+                                                        padding: '1px 5px',
+                                                        background: 'rgba(55,138,221,0.2)',
+                                                        color: 'var(--primary)',
+                                                        borderRadius: '4px' }}>
+                                                        {LANG_LABELS[data.language]
+                                                            || data.language}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div style={{ padding: '8px 10px' }}>
+                                            <div style={{ display: 'flex',
+                                                alignItems: 'center', gap: '6px',
+                                                marginBottom: tags.length ? '6px' : 0 }}>
+                                                <span style={{ fontSize: '10px',
+                                                    color: 'var(--text-faint)' }}>
+                                                    by @{m.senderUsername}
+                                                </span>
+                                            </div>
+                                            {tags.length > 0 && (
+                                                <div style={{ display: 'flex',
+                                                    flexWrap: 'wrap', gap: '3px' }}>
+                                                    {tags.slice(0, 3).map((t, i) => (
+                                                        <span key={i}
+                                                            style={{ fontSize: '9px',
+                                                                padding: '1px 5px',
+                                                                background: 'rgba(55,138,221,0.1)',
+                                                                color: 'var(--primary)',
+                                                                borderRadius: '3px' }}>
+                                                            {t}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div style={{ padding: '5px 10px',
+                                            borderTop: '1px solid var(--border-light)',
+                                            textAlign: 'center' }}>
+                                            <p style={{ margin: 0, fontSize: '10px',
+                                                color: 'var(--primary)',
+                                                fontWeight: '600' }}>
+                                                ⛶ Open Project →
+                                            </p>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )
+                )}
+
                 {/* Links */}
                 {tab === 'links' && (
                     linkItems.length === 0 ? (
@@ -502,8 +606,9 @@ const ConvItem = ({ conv, active, onClick }) => {
                         margin: 0, color: 'var(--text-primary)',
                         overflow: 'hidden', textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap', maxWidth: '140px' }}>
-                        {conv.otherFullName || `@${conv.otherUsername}`}
-                    </p>
+                        <span>{conv.otherFullName || `@${conv.otherUsername}`}</span>
+                            {conv.otherIsVerified && <VerifiedBadge size={13} />}
+                        </p>
                     <span style={{ fontSize: '11px',
                         color: 'var(--text-faint)', flexShrink: 0 }}>
                         {timeAgo(conv.lastMessageTime)}
@@ -536,68 +641,214 @@ const ConvItem = ({ conv, active, onClick }) => {
     );
 };
 
-const SharedPostCard = ({ msg }) => (
-    <div onClick={() => window.location.href = `/post/${msg.sharedPostId}`}
-        style={{ background: 'var(--card-bg-solid)',
-            border: '1px solid var(--border)',
-            borderRadius: '12px', overflow: 'hidden',
-            width: '260px', cursor: 'pointer' }}>
-        <div style={{ padding: '10px 12px',
-            borderBottom: '1px solid var(--border-light)',
-            display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={M.getAvatar(26, null)}>
-                {msg.sharedPostUsername?.[0]?.toUpperCase()}
-            </div>
-            <p style={{ fontSize: '12px', fontWeight: '600',
-                margin: 0, color: 'var(--text-primary)' }}>
-                @{msg.sharedPostUsername}
-            </p>
-            <span style={{ fontSize: '10px', padding: '2px 6px',
+const SharedPostCard = ({ msg }) => {
+    const isDeleted = !msg.sharedPostUsername && !msg.sharedPostContent;
+
+    if (isDeleted) {
+        return (
+            <div style={{
                 background: 'var(--input-bg)',
-                color: 'var(--text-secondary)',
-                borderRadius: '10px', marginLeft: 'auto' }}>
-                {msg.sharedPostType}
-            </span>
+                border: '1px solid var(--border)',
+                borderRadius: '12px',
+                padding: '12px 16px',
+                width: '220px',
+                display: 'flex', alignItems: 'center',
+                gap: '10px' }}>
+                <span style={{ fontSize: '20px' }}>🚫</span>
+                <div>
+                    <p style={{ margin: 0, fontSize: '13px',
+                        fontWeight: '600',
+                        color: 'var(--text-faint)',
+                        fontStyle: 'italic' }}>
+                        Post unavailable
+                    </p>
+                    <p style={{ margin: '2px 0 0',
+                        fontSize: '11px',
+                        color: 'var(--text-faint)' }}>
+                        This post was deleted
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div onClick={() => window.location.href = `/post/${msg.sharedPostId}`}
+            style={{ background: 'var(--card-bg-solid)',
+                border: '1px solid var(--border)',
+                borderRadius: '12px', overflow: 'hidden',
+                width: '260px', cursor: 'pointer' }}>
+            <div style={{ padding: '10px 12px',
+                borderBottom: '1px solid var(--border-light)',
+                display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={M.getAvatar(26, null)}>
+                    {msg.sharedPostUsername?.[0]?.toUpperCase()}
+                </div>
+                <p style={{ fontSize: '12px', fontWeight: '600',
+                    margin: 0, color: 'var(--text-primary)' }}>
+                    @{msg.sharedPostUsername}
+                </p>
+                <span style={{ fontSize: '10px', padding: '2px 6px',
+                    background: 'var(--input-bg)',
+                    color: 'var(--text-secondary)',
+                    borderRadius: '10px', marginLeft: 'auto' }}>
+                    {msg.sharedPostType}
+                </span>
+            </div>
+            {msg.sharedPostImageUrls?.length > 0 && (
+                <img src={`${BASE}${msg.sharedPostImageUrls[0]}`}
+                    alt="shared"
+                    style={{ width: '100%', height: '160px',
+                        objectFit: 'cover', display: 'block' }} />
+            )}
+            {msg.sharedPostContent && (
+                <div style={{ padding: '10px 12px' }}>
+                    {msg.sharedPostType === 'CODE' ? (
+                        <pre style={{ background: '#0d1117', color: '#d4d4d4',
+                            padding: '8px', borderRadius: '6px',
+                            fontSize: '11px', margin: 0,
+                            fontFamily: 'var(--font-mono)',
+                            overflow: 'hidden', maxHeight: '60px' }}>
+                            {msg.sharedPostContent}
+                        </pre>
+                    ) : (
+                        <p style={{ fontSize: '12px',
+                            color: 'var(--text-primary)',
+                            margin: 0, lineHeight: '1.5',
+                            overflow: 'hidden',
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical' }}>
+                            {msg.sharedPostContent}
+                        </p>
+                    )}
+                </div>
+            )}
+            <div style={{ padding: '8px 12px',
+                borderTop: '1px solid var(--border-light)',
+                textAlign: 'center' }}>
+                <p style={{ fontSize: '12px', color: 'var(--primary)',
+                    margin: 0, fontWeight: '500' }}>
+                    View Post →
+                </p>
+            </div>
         </div>
-        {msg.sharedPostImageUrls?.length > 0 && (
-            <img src={`${BASE}${msg.sharedPostImageUrls[0]}`}
-                alt="shared"
-                style={{ width: '100%', height: '160px',
-                    objectFit: 'cover', display: 'block' }} />
-        )}
-        {msg.sharedPostContent && (
+    );
+};
+
+const LANG_EMOJI = {
+    html:'🌐', react:'⚛️', vue:'💚',
+    p5:'🎨', threejs:'🧊', python:'🐍', typescript:'🔷'
+};
+const LANG_LABELS = {
+    html:'HTML/CSS/JS', react:'React (JSX)', vue:'Vue 3',
+    p5:'p5.js', threejs:'Three.js', python:'Python', typescript:'TypeScript'
+};
+
+const SharedPortfolioCard = ({ msg, onOpen }) => {
+    let data = {};
+    try { data = JSON.parse(msg.content || '{}'); } catch (_) {}
+
+    const tags = (data.techStack || '')
+        .split(',').map(s => s.trim()).filter(Boolean);
+
+    return (
+        <div
+            onClick={() => onOpen && onOpen(data)}
+            style={{ background: 'var(--card-bg-solid)',
+                border: '1px solid var(--border)',
+                borderRadius: '12px', overflow: 'hidden',
+                width: '260px', cursor: onOpen ? 'pointer' : 'default',
+                transition: 'border-color 0.15s' }}
+            onMouseOver={e => e.currentTarget.style.borderColor = 'var(--primary)'}
+            onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border)'}>
+
+            {/* Header */}
+            <div style={{ padding: '10px 12px',
+                background: 'linear-gradient(135deg, rgba(55,138,221,0.1), rgba(55,138,221,0.05))',
+                borderBottom: '1px solid var(--border-light)',
+                display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '22px' }}>
+                    {LANG_EMOJI[data.language] || '💻'}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ fontSize: '13px', fontWeight: '700',
+                        margin: 0, color: 'var(--text-primary)',
+                        overflow: 'hidden', textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap' }}>
+                        {data.title || 'Portfolio Project'}
+                    </p>
+                    {data.language && (
+                        <span style={{ fontSize: '10px',
+                            padding: '1px 6px',
+                            background: 'rgba(55,138,221,0.2)',
+                            color: 'var(--primary)',
+                            borderRadius: '4px',
+                            border: '1px solid rgba(55,138,221,0.3)' }}>
+                            {LANG_LABELS[data.language] || data.language}
+                        </span>
+                    )}
+                </div>
+            </div>
+
+            {/* Body */}
             <div style={{ padding: '10px 12px' }}>
-                {msg.sharedPostType === 'CODE' ? (
-                    <pre style={{ background: '#0d1117', color: '#d4d4d4',
-                        padding: '8px', borderRadius: '6px',
-                        fontSize: '11px', margin: 0,
-                        fontFamily: 'var(--font-mono)',
-                        overflow: 'hidden', maxHeight: '60px' }}>
-                        {msg.sharedPostContent}
-                    </pre>
-                ) : (
-                    <p style={{ fontSize: '12px',
-                        color: 'var(--text-primary)',
-                        margin: 0, lineHeight: '1.5',
-                        overflow: 'hidden',
-                        display: '-webkit-box',
+                {/* Sender info */}
+                <div style={{ display: 'flex', alignItems: 'center',
+                    gap: '6px', marginBottom: '6px' }}>
+                    <div style={M.getAvatar(20, null)}>
+                        {msg.senderUsername?.[0]?.toUpperCase()}
+                    </div>
+                    <span style={{ fontSize: '11px',
+                        color: 'var(--text-muted)' }}>
+                        @{data.username || msg.senderUsername}
+                    </span>
+                    <span style={{ fontSize: '10px',
+                        color: 'var(--text-faint)',
+                        marginLeft: 'auto' }}>
+                        🚀 Portfolio
+                    </span>
+                </div>
+
+                {data.description && (
+                    <p style={{ margin: '0 0 8px', fontSize: '11px',
+                        color: 'var(--text-muted)', lineHeight: '1.4',
+                        overflow: 'hidden', display: '-webkit-box',
                         WebkitLineClamp: 2,
                         WebkitBoxOrient: 'vertical' }}>
-                        {msg.sharedPostContent}
+                        {data.description}
                     </p>
                 )}
+
+                {tags.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap',
+                        gap: '3px', marginBottom: '8px' }}>
+                        {tags.slice(0, 4).map((t, i) => (
+                            <span key={i} style={{ fontSize: '9px',
+                                padding: '1px 6px',
+                                background: 'rgba(55,138,221,0.1)',
+                                color: 'var(--primary)',
+                                borderRadius: '4px',
+                                border: '1px solid rgba(55,138,221,0.2)' }}>
+                                {t}
+                            </span>
+                        ))}
+                    </div>
+                )}
             </div>
-        )}
-        <div style={{ padding: '8px 12px',
-            borderTop: '1px solid var(--border-light)',
-            textAlign: 'center' }}>
-            <p style={{ fontSize: '12px', color: 'var(--primary)',
-                margin: 0, fontWeight: '500' }}>
-                View Post →
-            </p>
+
+            {/* Footer */}
+            <div style={{ padding: '8px 12px',
+                borderTop: '1px solid var(--border-light)',
+                textAlign: 'center' }}>
+                <p style={{ fontSize: '11px', color: 'var(--primary)',
+                    margin: 0, fontWeight: '600' }}>
+                    ⛶ Open Project →
+                </p>
+            </div>
         </div>
-    </div>
-);
+    );
+};
 
 // ── Main Component ──────────────────────────────────────────────────────────
 const MessagingPage = () => {
@@ -629,6 +880,14 @@ const MessagingPage = () => {
     const [highlightedId, setHighlightedId]   = useState(null);
     const [isAtBottom, setIsAtBottom]         = useState(true);
     const [typingUser, setTypingUser]         = useState(null);
+    const [selectMode1v1, setSelectMode1v1] = useState(false);
+    const [selectedMessages1v1, setSelectedMessages1v1] = useState(new Set());
+    const [showBulkForwardModal1v1, setShowBulkForwardModal1v1] = useState(false);
+    const [bulkForwardMsgs1v1, setBulkForwardMsgs1v1] = useState([]);
+    const [bulkForwardedTo1v1, setBulkForwardedTo1v1] = useState({});
+    const [bulkForwardLoading1v1, setBulkForwardLoading1v1] = useState({});
+    const [showBulkDeleteModal1v1, setShowBulkDeleteModal1v1] = useState(false);
+    const [showReportUser, setShowReportUser] = useState(false);
 
     // ── Refs ───────────────────────────────────────────────────────────────
     const bottomRef        = useRef(null);
@@ -637,6 +896,7 @@ const MessagingPage = () => {
     const fileInputRef     = useRef(null);
     const typingTimeoutRef = useRef(null);
     const activeConvIdRef  = useRef(activeConvId);
+    const groupInfoPanelRef = useRef(null);
 
     // ── Group States ───────────────────────────────────────────────────────
     const [activeTab, setActiveTab]           = useState('chats');
@@ -659,6 +919,15 @@ const MessagingPage = () => {
     const [groupTypingUser, setGroupTypingUser] = useState(null);
     const [previewGroup, setPreviewGroup]     = useState(null);
     const [groupWsEvent, setGroupWsEvent] = useState(null);
+    const [selectedMessages, setSelectedMessages] = useState(new Set());
+    const [selectMode, setSelectMode] = useState(false);
+    const [groupReadStatus, setGroupReadStatus] = useState({});
+    const [showBulkDeleteGroupModal, setShowBulkDeleteGroupModal] = useState(false);
+
+
+    const [groupMessagesMap, setGroupMessagesMap] = useState({}); 
+    const [showReportGroup, setShowReportGroup] = useState(false);
+
 
     // ── Group Invite States ────────────────────────────────────────────────
     const [showGroupMenu, setShowGroupMenu]     = useState(false);
@@ -685,6 +954,13 @@ const MessagingPage = () => {
 
     const [showMediaPanel, setShowMediaPanel] = useState(false);
     const [mediaTab, setMediaTab] = useState('media');
+
+    const [forwardSearch, setForwardSearch] = useState('');
+
+    const [showBulkForwardModal, setShowBulkForwardModal] = useState(false);
+    const [bulkForwardMsgs, setBulkForwardMsgs] = useState([]);
+    const [bulkForwardedTo, setBulkForwardedTo] = useState({});
+    const [bulkForwardLoading, setBulkForwardLoading] = useState({});
 
 
     // ── Group Media Upload ─────────────────────────────────────────────────
@@ -727,6 +1003,15 @@ const MessagingPage = () => {
         }
     };
 
+    const fetchGroupReadStatus = useCallback(async (groupId) => {
+        if (!groupId) return;
+        try {
+            const { getGroupReadStatus } = await import('../../api/groupApi');
+            const data = await getGroupReadStatus(token, groupId);
+            setGroupReadStatus(prev => ({ ...prev, [groupId]: data }));
+        } catch (_) {}
+    }, [token]);
+
     useEffect(() => {
         activeConvIdRef.current =
             activeConvId ? Number(activeConvId) : null;
@@ -756,45 +1041,28 @@ const MessagingPage = () => {
     const onMessage = useCallback((msg) => {
         const type = msg.eventType;
 
-        // ── Member join/leave system messages ──
-        if (type === 'MEMBER_JOINED' || type === 'MEMBER_LEFT') {
-            if (Number(msg.groupId) === Number(activeGroupIdRef.current)) {
-                const sysMsg = {
-                    id: `sys-${Date.now()}-${Math.random()}`,
-                    messageType: 'SYSTEM',
-                    content: type === 'MEMBER_JOINED'
-                        ? `@${msg.username} joined the group`
-                        : `@${msg.username} left the group`,
-                    timestamp: new Date().toISOString(),
-                    senderUsername: '__system__',
-                };
-                setGroupMessages(prev => [...prev, sysMsg]);
+    if (msg.groupId) {
+        const msgGroupId = Number(msg.groupId);
+        if (type === 'EDIT') {
+            setGroupMessages(prev => prev.map(m =>
+                m.id === msg.id
+                    ? { ...m, content: msg.content, isEdited: true, editedAt: msg.editedAt }
+                    : m));
+            return;
+        }
+        if (type === 'DELETE') {
+            if (msg.deletedForEveryone) {
+                setGroupMessages(prev => prev.map(m =>
+                    m.id === msg.id
+                        ? { ...m, deletedForEveryone: true, content: 'This message was deleted' }
+                        : m));
+            } else {
+                setGroupMessages(prev => prev.filter(m => m.id !== msg.id));
             }
             return;
         }
-
-        if (msg.groupId) {
-            if (type === 'EDIT') {
-                setGroupMessages(prev => prev.map(m =>
-                    m.id === msg.id
-                        ? { ...m, content: msg.content,
-                            isEdited: true, editedAt: msg.editedAt }
-                        : m));
-                return;
-            }
-            if (type === 'DELETE') {
-                if (msg.deletedForEveryone) {
-                    setGroupMessages(prev => prev.map(m =>
-                        m.id === msg.id
-                            ? { ...m, deletedForEveryone: true,
-                                content: 'This message was deleted' }
-                            : m));
-                } else {
-                    setGroupMessages(prev =>
-                        prev.filter(m => m.id !== msg.id));
-                }
-                return;
-            }
+        // Only add to UI if this is the active group
+        if (msgGroupId === Number(activeGroupIdRef.current)) {
             setGroupMessages(prev => {
                 if (prev.find(m => m.id === msg.id)) return prev;
                 return [...prev, msg];
@@ -802,8 +1070,9 @@ const MessagingPage = () => {
             setTimeout(() => groupBottomRef.current
                 ?.scrollIntoView({ behavior: 'smooth' }), 100);
             markGroupAsRead(token, msg.groupId).catch(() => {});
-            return;
         }
+        return;
+    }
 
         if (type === 'READ') {
             const convId = Number(msg.conversationId);
@@ -844,55 +1113,161 @@ const MessagingPage = () => {
         }
     }, [user?.username, token, scrollToBottom]);
 
+    const renderTextWithLinks = (text, isOwn = false) => {
+        if (!text) return text;
+        const urlRegex = /(https?:\/\/[^\s]+)/g;
+        const parts = text.split(urlRegex);
+        if (parts.length === 1) return text;
+        return parts.map((part, i) =>
+            urlRegex.test(part) ? (
+                <a key={i} href={part} target="_blank" rel="noreferrer"
+                    style={{
+                        // Own bubble: always white underlined (works on dark blue bg)
+                        // Other bubble: primary color
+                        color: isOwn ? 'rgba(255,255,255,0.9)' : 'var(--primary)',
+                        textDecoration: 'underline',
+                        textDecorationColor: isOwn
+                            ? 'rgba(255,255,255,0.5)'
+                            : 'var(--primary)',
+                        wordBreak: 'break-all',
+                        fontWeight: '500'
+                    }}>
+                    {part}
+                </a>
+            ) : part
+        );
+    };
+
     // ── onConvUpdate ───────────────────────────────────────────────────────
     const onConvUpdate = useCallback((msg) => {
+    console.log('[onConvUpdate] received:', msg.eventType, msg); // ← ADD THIS
     const type = msg.eventType;
     const msgConvId = Number(msg.conversationId);
     const isOwn = msg.senderUsername === user?.username;
 
-    // ── Member events FIRST ──
+
+    // ── Member events ──
     if (type === 'MEMBER_JOINED' ||
         type === 'MEMBER_LEFT' ||
         type === 'MEMBER_ROLE_CHANGED') {
         const gId = Number(msg.groupId);
 
-        // Show system message in active group chat
-        if (gId && gId === Number(activeGroupIdRef.current)
-            && (type === 'MEMBER_JOINED' || type === 'MEMBER_LEFT')) {
-            const sysMsg = {
-                id: `sys-${Date.now()}-${Math.random()}`,
-                messageType: 'SYSTEM',
-                content: type === 'MEMBER_JOINED'
-                    ? `@${msg.username} joined the group`
-                    : `@${msg.username} left the group`,
-                timestamp: new Date().toISOString(),
-                senderUsername: '__system__',
-            };
-            setGroupMessages(prev => [...prev, sysMsg]);
-            setTimeout(() => groupBottomRef.current
-                ?.scrollIntoView({ behavior: 'smooth' }), 100);
+        if (type === 'MEMBER_LEFT' &&
+                Number(msg.userId) === Number(user?.id)) {
+            setGroups(prev => prev.filter(
+                g => Number(g.id) !== gId));
+            if (Number(activeGroupIdRef.current) === gId) {
+                setActiveGroupId(null);
+                activeGroupIdRef.current = null;
+                setGroupMessages([]);
+                setShowGroupInfo(false);
+            }
+            return;
         }
 
-        // Update member count in groups list
-        setGroups(prev => prev.map(g => {
-            if (Number(g.id) !== gId) return g;
-            if (type === 'MEMBER_JOINED')
-                return { ...g, memberCount: (g.memberCount || 0) + 1 };
-            if (type === 'MEMBER_LEFT')
-                return { ...g,
-                    memberCount: Math.max(0, (g.memberCount || 0) - 1) };
-            return g;
-        }));
+        if (type === 'MEMBER_JOINED') {
+            const isForMe = Number(msg.userId) === Number(user?.id);
+            if (isForMe) {
+                setPreviewGroup(null);
+                setGroups(prev => {
+                    const exists = prev.find(
+                        g => Number(g.id) === gId);
+                    if (!exists) {
+                        getGroup(token, gId).then(newGroup => {
+                            setGroups(p =>
+                                p.find(g => g.id === newGroup.id)
+                                    ? p : [newGroup, ...p]);
+                            setActiveTab('groups');
+                            setActiveGroupId(newGroup.id);
+                            activeGroupIdRef.current = newGroup.id;
+                            setGroupMessages([]);
+                            loadGroupMessages(newGroup.id);
+                            setShowGroupInfo(false);
+                            setShowMediaPanel(false);
+                        }).catch(() => {});
+                    } else {
+                        setActiveTab('groups');
+                        setActiveGroupId(gId);
+                        activeGroupIdRef.current = gId;
+                        setGroupMessages([]);
+                        loadGroupMessages(gId);
+                        setShowGroupInfo(false);
+                        setShowMediaPanel(false);
+                    }
+                    return prev;
+                });
+            }
+        }
 
-        // Refresh full group data if this is active group
-        if (gId && gId === Number(activeGroupIdRef.current)) {
-            setGroupWsEvent({ type, groupId: gId,
-            username: msg.username, ts: Date.now() });
+    setGroups(prev => prev.map(g => {
+        if (Number(g.id) !== gId) return g;
+        if (type === 'MEMBER_JOINED')
+            return { ...g, memberCount: (g.memberCount || 0) + 1 };
+        if (type === 'MEMBER_LEFT')
+            return { ...g, memberCount: Math.max(0, (g.memberCount || 0) - 1) };
+        return g;
+    }));
+
+    if (gId === Number(activeGroupIdRef.current)) {
+            setGroupWsEvent({
+                type, groupId: gId,
+                username: msg.username,
+                userId: msg.userId,
+                addedBy: msg.addedBy,
+                removedBy: msg.removedBy,
+                ts: Date.now()
+            });
             getGroup(token, gId).then(updated => {
                 setGroups(prev => prev.map(g =>
                     g.id === updated.id ? updated : g));
             }).catch(() => {});
         }
+        return;
+    }   
+
+    if (type === 'JOIN_REQUEST') {
+        const gId = Number(msg.groupId);
+        if (gId === Number(activeGroupIdRef.current)
+                && groupInfoPanelRef.current) {
+            groupInfoPanelRef.current.addRequest(
+                msg.userId, msg.username);
+        }
+        setGroupWsEvent({
+            type: 'JOIN_REQUEST',
+            groupId: gId,
+            userId: msg.userId,
+            username: msg.username,
+            ts: Date.now()
+        });
+        return;
+    }
+
+    if (type === 'GROUP_READ') {
+        const gId = Number(msg.groupId);
+        if (gId !== Number(activeGroupIdRef.current)) return;
+
+        // Update this reader's lastReadAt in groupReadStatus
+        setGroupReadStatus(prev => {
+            const current = prev[gId] || [];
+            const exists = current.find(r => r.userId === msg.userId);
+            const readerInfo = {
+                userId: msg.userId,
+                username: msg.username,
+                profilePictureUrl: msg.profilePictureUrl || null,
+                lastReadAt: msg.lastReadAt
+            };
+            if (exists) {
+                return {
+                    ...prev,
+                    [gId]: current.map(r =>
+                        r.userId === msg.userId ? readerInfo : r)
+                };
+            }
+            return {
+                ...prev,
+                [gId]: [...current, readerInfo]
+            };
+        });
         return;
     }
 
@@ -918,6 +1293,8 @@ const MessagingPage = () => {
         return;
     }
 
+    
+
         // ── Group message ──
         if (msg.groupId) {
             const msgGroupId = Number(msg.groupId);
@@ -934,6 +1311,12 @@ const MessagingPage = () => {
                         : msg.messageType === 'VIDEO' ? '🎥 Video'
                         : msg.messageType === 'FILE'  ? '📎 File'
                         : msg.messageType === 'POST'  ? 'Shared a post'
+                        : msg.messageType === 'PORTFOLIO' ? (() => {
+                            try {
+                                const d = JSON.parse(msg.content || '{}');
+                                return `🚀 ${d.title || 'Shared a portfolio'}`;
+                            } catch { return '🚀 Shared a portfolio'; }
+                        })()
                         : msg.content,
                     lastMessageTime: msg.timestamp,
                     unreadCount: (isActiveGroup || isOwn)
@@ -1030,7 +1413,24 @@ const MessagingPage = () => {
     const loadGroups = useCallback(async () => {
         try {
             const data = await getMyGroups(token);
-            setGroups(data);
+            setGroups(prev => {
+                if (prev.length === 0) return data;
+                // Merge: keep WS-updated lastMessageTime if it's newer
+                return data.map(fresh => {
+                    const existing = prev.find(g => g.id === fresh.id);
+                    if (!existing) return fresh;
+                    const freshTime = new Date(
+                        fresh.lastMessageTime || fresh.createdAt || 0);
+                    const existingTime = new Date(
+                        existing.lastMessageTime || existing.createdAt || 0);
+                    // Keep whichever has newer lastMessageTime
+                    return existingTime > freshTime
+                        ? { ...fresh, lastMessageTime: existing.lastMessageTime,
+                            lastMessage: existing.lastMessage,
+                            unreadCount: existing.unreadCount }
+                        : fresh;
+                });
+            });
         } catch (e) { console.error('loadGroups:', e); }
     }, [token]);
 
@@ -1044,7 +1444,7 @@ const MessagingPage = () => {
         setGroupMsgLoading(true);
         try {
             const data = await getGroupMessages(token, groupId);
-            setGroupMessages(data);
+            setGroupMessages(data);   // ← direct, not map
             setTimeout(() => groupBottomRef.current
                 ?.scrollIntoView({ behavior: 'smooth' }), 100);
             await markGroupAsRead(token, groupId);
@@ -1055,8 +1455,8 @@ const MessagingPage = () => {
     };
 
     // ── Group actions ──────────────────────────────────────────────────────
-    const selectGroup = (groupId) => {
-        if (groupId === activeGroupId) return;
+    const selectGroup = (groupId, forceLoad = false) => {
+        if (groupId === activeGroupId && !forceLoad) return;
         setPreviewGroup(null);
         setActiveGroupId(groupId);
         activeGroupIdRef.current = groupId;
@@ -1064,9 +1464,14 @@ const MessagingPage = () => {
         setGroupContent('');
         setGroupReplyTo(null);
         setGroupEditingMsg(null);
-        setShowGroupInfo(false);   
-        setShowMediaPanel(false);   
-        setGroupWsEvent(null);      
+        setShowGroupInfo(false);
+        setShowMediaPanel(false);
+        setGroupWsEvent(null);
+        setGroupReadStatus(prev => {
+            const next = { ...prev };
+            delete next[activeGroupId];
+            return next;
+        });
         loadGroupMessages(groupId);
     };
 
@@ -1142,7 +1547,91 @@ const MessagingPage = () => {
         }
     };
 
-    // Add state for invite preview
+
+    const toggleSelect1v1 = (msgId) => {
+        setSelectedMessages1v1(prev => {
+            const next = new Set(prev);
+            if (next.has(msgId)) next.delete(msgId);
+            else next.add(msgId);
+            return next;
+        });
+    };
+
+    const exitSelectMode1v1 = () => {
+        setSelectMode1v1(false);
+        setSelectedMessages1v1(new Set());
+    };
+
+    const handleBulkForward1v1 = () => {
+        if (selectedMessages1v1.size === 0) return;
+        const msgs = messages.filter(m => selectedMessages1v1.has(m.id));
+        setBulkForwardMsgs1v1(msgs);
+        setShowBulkForwardModal1v1(true);
+        exitSelectMode1v1();
+    };
+
+    const handleBulkDelete1v1 = async (forEveryone) => {
+        const ids = [...selectedMessages1v1];
+        setShowBulkDeleteModal1v1(false);
+        exitSelectMode1v1();
+        for (const msgId of ids) {
+            try {
+                await deleteMessage(token, msgId, forEveryone);
+                if (forEveryone) {
+                    setMessages(p => p.map(m => m.id === msgId
+                        ? { ...m, deletedForEveryone: true,
+                            content: 'This message was deleted' } : m));
+                } else {
+                    setMessages(p => p.filter(m => m.id !== msgId));
+                }
+            } catch (e) { console.error('bulk delete failed', e); }
+        }
+    };
+
+    const toggleSelectMessage = (msgId) => {
+        setSelectedMessages(prev => {
+            const next = new Set(prev);
+            if (next.has(msgId)) next.delete(msgId);
+            else next.add(msgId);
+            return next;
+        });
+    };
+
+    const exitSelectMode = () => {
+        setSelectMode(false);
+        setSelectedMessages(new Set());
+    };
+
+    const handleBulkDeleteGroup = async (forEveryone) => {
+        const ids = [...selectedMessages];
+        setShowBulkDeleteGroupModal(false);
+        exitSelectMode();
+        for (const msgId of ids) {
+            try {
+                const sent = wsGroupDelete(msgId, forEveryone, activeGroupId);
+                if (!sent) {
+                    await deleteGroupMessage(token, msgId, forEveryone);
+                }
+                if (forEveryone) {
+                    setGroupMessages(p => p.map(m => m.id === msgId
+                        ? { ...m, deletedForEveryone: true,
+                            content: 'This message was deleted' } : m));
+                } else {
+                    setGroupMessages(p => p.filter(m => m.id !== msgId));
+                }
+            } catch (e) { console.error('group bulk delete failed', e); }
+        }
+    };
+
+    const handleBulkForward = () => {
+        if (selectedMessages.size === 0) return;
+        const msgs = groupMessages.filter(
+            m => selectedMessages.has(m.id));
+        setBulkForwardMsgs(msgs);
+        setShowBulkForwardModal(true);
+        exitSelectMode();
+    };
+
     const [invitePreview, setInvitePreview] = useState(null);
 
     const handleFetchInviteInfo = async () => {
@@ -1211,15 +1700,19 @@ const MessagingPage = () => {
             await loadGroups();
             setActiveTab('groups');
 
-            if (data.isMember) {
-                selectGroup(data.id);
-            } else if (data.hasPendingRequest) {
-                setPreviewGroup(data);
-                setActiveGroupId(data.id);
-                activeGroupIdRef.current = data.id;
-            } else {
-                selectGroup(data.id);
-            }
+        if (data.isMember) {
+            selectGroup(data.id, true);
+        } else if (data.hasPendingRequest) {
+            setPreviewGroup({ ...data, hasPendingRequest: true });
+            setActiveGroupId(data.id);
+            activeGroupIdRef.current = data.id;
+        } else if (data.isRejected) {
+            setPreviewGroup({ ...data, isRejected: true });
+            setActiveGroupId(data.id);
+            activeGroupIdRef.current = data.id;
+        } else {
+            selectGroup(data.id, true);
+        }
         } catch (e) {
             setInviteError('Something went wrong.');
         } finally {
@@ -1285,6 +1778,12 @@ const MessagingPage = () => {
         finally { setMsgLoading(false); }
     };
 
+
+    useEffect(() => {
+        if (!activeGroupId || !groupMessages.length) return;
+        fetchGroupReadStatus(activeGroupId);
+    }, [activeGroupId, groupMessages.length]);
+
     const selectConv = (convId) => {
         if (convId === activeConvId) return;
         setPreviewGroup(null);
@@ -1294,6 +1793,8 @@ const MessagingPage = () => {
         setReplyTo(null);
         setEditingMsg(null);
         setShowMediaPanel(false);
+        setShowGroupInfo(false);   
+        setShowHeaderMenu(false); 
         window.history.replaceState(null, '', `/messages/${convId}`);
     };
 
@@ -1388,6 +1889,187 @@ const MessagingPage = () => {
         } finally {
             setForwardLoading(p => ({ ...p, [convId]: false }));
         }
+    };
+
+    const forwardToGroup = async (groupId, msg) => {
+        // POST type — share the post directly
+        if (msg.messageType === 'POST' && msg.sharedPostId) {
+            const res = await fetch(
+                `${BASE}/api/groups/${groupId}/share/${msg.sharedPostId}`,
+                { method: 'POST',
+                headers: { Authorization: `Bearer ${token}` }});
+            if (!res.ok) throw new Error('Failed to forward post');
+            const saved = await res.json();
+            saved.eventType = 'MESSAGE';
+            await fetch(`${BASE}/api/groups/${groupId}/broadcast`, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(saved)
+            });
+            return;
+        }
+
+        // Media types — fetch the file and re-upload it
+        if (['IMAGE', 'VIDEO', 'FILE'].includes(msg.messageType)
+                && msg.mediaUrl) {
+            try {
+                const fileRes = await fetch(`${BASE}${msg.mediaUrl}`);
+                const blob = await fileRes.blob();
+                // Get original filename from mediaUrl or content
+                const filename = msg.content
+                    || msg.mediaUrl.split('/').pop()
+                    || 'file';
+                const file = new File([blob], filename,
+                    { type: blob.type });
+
+                const formData = new FormData();
+                formData.append('file', file);
+
+                const uploadRes = await fetch(
+                    `${BASE}/api/groups/${groupId}/messages/media`,
+                    { method: 'POST',
+                    headers: { Authorization: `Bearer ${token}` },
+                    body: formData });
+                if (!uploadRes.ok) throw new Error('Media upload failed');
+                const saved = await uploadRes.json();
+                saved.eventType = 'MESSAGE';
+                await fetch(`${BASE}/api/groups/${groupId}/broadcast`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(saved)
+                });
+            } catch (e) {
+                // Fallback: send as text with link
+                const saved = await sendGroupMessage(
+                    token, groupId,
+                    `[Forwarded media] ${BASE}${msg.mediaUrl}`,
+                    null);
+                saved.eventType = 'MESSAGE';
+                await fetch(`${BASE}/api/groups/${groupId}/broadcast`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(saved)
+                });
+            }
+            return;
+        }
+
+
+        if (msg.messageType === 'PORTFOLIO') {
+            const res = await fetch(
+                `${BASE}/api/groups/${groupId}/share-portfolio`,
+                { method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                // Pass the raw content — it's already valid JSON with correct username
+                body: msg.content
+                });
+            if (!res.ok) throw new Error('Portfolio forward failed');
+            const saved = await res.json();
+            saved.eventType = 'MESSAGE';
+            await fetch(`${BASE}/api/groups/${groupId}/broadcast`, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(saved)
+            });
+            return;
+        }
+
+        // TEXT — just forward the content
+        const saved = await sendGroupMessage(
+            token, groupId,
+            `[Forwarded] ${msg.content}`,
+            null);
+        saved.eventType = 'MESSAGE';
+        await fetch(`${BASE}/api/groups/${groupId}/broadcast`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(saved)
+        });
+    };
+
+    const forwardGroupMsgToConv = async (convId, msg) => {
+    // POST type
+    if (msg.messageType === 'POST' && msg.sharedPostId) {
+        const res = await fetch(
+            `${BASE}/api/messages/${convId}/share/${msg.sharedPostId}`,
+            { method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }});
+        if (!res.ok) throw new Error('Failed to forward post');
+        return;
+    }
+
+    // Media types — fetch and re-upload
+    if (['IMAGE', 'VIDEO', 'FILE'].includes(msg.messageType)
+            && msg.mediaUrl) {
+        try {
+            const fileRes = await fetch(`${BASE}${msg.mediaUrl}`);
+            const blob = await fileRes.blob();
+            const filename = msg.content
+                || msg.mediaUrl.split('/').pop() || 'file';
+            const file = new File([blob], filename,
+                { type: blob.type });
+            const formData = new FormData();
+            formData.append('file', file);
+            if (msg.replyTo?.id) {
+                formData.append('replyToId', msg.replyTo.id);
+            }
+            const uploadRes = await fetch(
+                `${BASE}/api/messages/${convId}/media`,
+                { method: 'POST',
+                  headers: { Authorization: `Bearer ${token}` },
+                  body: formData });
+            if (!uploadRes.ok) throw new Error('Upload failed');
+        } catch (e) {
+            // Fallback: send as text
+            const { sendMessage: sendMsg } = await import(
+                '../../api/messagingApi');
+            await sendMsg(token, convId,
+                `[Forwarded media] ${BASE}${msg.mediaUrl}`, null);
+        }
+        return;
+    }
+
+    if (msg.messageType === 'PORTFOLIO') {
+        const res = await fetch(
+            `${BASE}/api/messages/${convId}/share-portfolio`,
+            { method: 'POST',
+              headers: {
+                  Authorization: `Bearer ${token}`,
+                  'Content-Type': 'application/json'
+              },
+              body: msg.content
+            });
+        if (!res.ok) throw new Error('Portfolio forward failed');
+        return;
+    }
+
+
+    // TEXT
+    const { sendMessage: sendMsg } = await import(
+        '../../api/messagingApi');
+    await sendMsg(token, convId,
+        `[Forwarded] ${msg.content}`, null);
     };
 
     const handleMsgSearch = (q) => {
@@ -1500,10 +2182,15 @@ const MessagingPage = () => {
                 </a>
             );
         }
-        return <div style={M.msgBubble(isOwn)}>{msg.content}</div>;
+            return <div style={M.msgBubble(isOwn)}>{renderTextWithLinks(msg.content, isOwn)}</div>;
     };
 
     const buildMenuItems = (msg) => [
+        { label: '☑️ Select', action: () => {
+            setSelectMode1v1(true);
+            setSelectedMessages1v1(new Set([msg.id]));
+            setContextMenu(null);
+        }},
         { label: '↩️ Reply', action: () => handleReply(msg) },
         ...(msg.senderUsername === user?.username
             && msg.messageType === 'TEXT'
@@ -1529,7 +2216,32 @@ const MessagingPage = () => {
         <div className="page" style={{ display: 'flex',
             flexDirection: 'column', height: '100vh',
             overflow: 'hidden' }}>
-            <Navbar active="Messages" />
+
+
+            <style>{`
+            .receipt-avatar-wrap { position: relative; display: inline-flex; }
+            .receipt-tooltip {
+                position: absolute;
+                bottom: 26px;
+                right: 50%;
+                transform: translateX(50%);
+                background: var(--modal-bg);
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                padding: 4px 10px;
+                font-size: 11px;
+                font-weight: 600;
+                color: var(--text-primary);
+                white-space: nowrap;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+                pointer-events: none;
+                opacity: 0;
+                transition: opacity 0.15s;
+                z-index: 500;
+            }
+            .receipt-avatar-wrap:hover .receipt-tooltip { opacity: 1; }
+            `}</style>
+
 
             <div style={{ display: 'flex', flex: 1, overflow: 'hidden',
                 maxWidth: '1200px', width: '100%',
@@ -1648,6 +2360,10 @@ const MessagingPage = () => {
                                     onClick={() => {
                                         setActiveTab(t.key);
                                         setPreviewGroup(null);
+                                        if (t.key === 'chats') {
+                                            setShowGroupInfo(false);
+                                            setShowMediaPanel(false); 
+                                        }
                                     }}
                                     style={{ flex: 1, padding: '7px 0',
                                         fontSize: '12px', fontWeight: '600',
@@ -1794,9 +2510,9 @@ const MessagingPage = () => {
                         flexDirection: 'column', overflow: 'hidden',
                         background: 'var(--card-bg-solid)',
                         border: '1px solid var(--border)',
-                        borderRadius: showGroupInfo
-                            ? 'var(--radius-lg) 0 0 var(--radius-lg)'
-                            : 'var(--radius-lg)' }}>
+                        borderRadius: (showGroupInfo || showMediaPanel)
+                                ? 'var(--radius-lg) 0 0 var(--radius-lg)'
+                                : 'var(--radius-lg)' }}> 
 
                         {activeTab === 'groups' && activeGroupId ? (
 
@@ -1959,18 +2675,17 @@ const MessagingPage = () => {
                                                 style={{ padding: '12px 36px',
                                                     fontSize: '15px', fontWeight: '600',
                                                     borderRadius: 'var(--radius-xl)' }}
-                                                    onClick={async () => {
-                                                        try {
-                                                            await joinGroup(token, previewGroup.id);
-                                                            if (previewGroup.isPrivate) {
-                                                                setPreviewGroup(p => ({
-                                                                    ...p, hasPendingRequest: true }));
-                                                            } else {
-                                                                setPreviewGroup(null);
-                                                                await loadGroups();
-                                                                selectGroup(previewGroup.id);
-                                                            }
-                                                        } catch (e) {
+                                                        onClick={async () => {
+                                                            try {
+                                                                await joinGroup(token, previewGroup.id);
+                                                                if (previewGroup.isPrivate) {
+                                                                    setPreviewGroup(p => ({ ...p, hasPendingRequest: true }));
+                                                                } else {
+                                                                    setPreviewGroup(null);
+                                                                    await loadGroups();
+                                                                    selectGroup(previewGroup.id, true);  // ← forceLoad=true
+                                                                }
+                                                            } catch (e) {
                                                             // Handle both Axios errors and plain errors
                                                             const msg = e.response?.data?.message
                                                                 || e.response?.data
@@ -2174,6 +2889,19 @@ const MessagingPage = () => {
                                                     </svg>
                                                     Shared Posts
                                                 </div>
+
+                                                    <div onClick={() => {
+                                                            setShowHeaderMenu(false);
+                                                            setShowReportGroup(true);
+                                                        }}
+                                                        style={{ padding: '11px 16px', fontSize: '13px',
+                                                            color: 'var(--danger)', cursor: 'pointer',
+                                                            display: 'flex', alignItems: 'center', gap: '10px' }}
+                                                        onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                                        onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                                        🚩 Report Group
+                                                    </div>
+
                                                 </div>
                                             )}
                                         </div>
@@ -2241,12 +2969,6 @@ const MessagingPage = () => {
                                                             onMouseOut={e =>
                                                                 e.currentTarget.style.background =
                                                                 'transparent'}>
-                                                            <p style={{ margin: '0 0 2px',
-                                                                fontSize: '11px',
-                                                                color: 'var(--primary)',
-                                                                fontWeight: '600' }}>
-                                                                @{msg.senderUsername}
-                                                            </p>
                                                             {/* In search results map: */}
                                                             <p style={{ margin: '0 0 2px',
                                                                 fontSize: '11px',
@@ -2366,87 +3088,129 @@ const MessagingPage = () => {
 
                                             return (
                                                 <div key={msg.id} id={`msg-${msg.id}`}
+                                                    onClick={selectMode
+                                                        ? () => toggleSelectMessage(msg.id)
+                                                        : undefined}
                                                     style={{
                                                         borderRadius: '10px',
-                                                        transition: 'background 0.3s',
-                                                        background: highlightedId === msg.id
+                                                        transition: 'background 0.2s',
+                                                        background: selectedMessages.has(msg.id)
+                                                            ? 'var(--primary-bg)'
+                                                            : highlightedId === msg.id
                                                             ? 'var(--primary-bg)' : 'transparent',
-                                                        outline: highlightedId === msg.id
+                                                        outline: selectedMessages.has(msg.id)
+                                                            ? '2px solid var(--primary-border)'
+                                                            : highlightedId === msg.id
                                                             ? '2px solid var(--primary-border)' : 'none',
+                                                        cursor: selectMode ? 'pointer' : 'default',
+                                                        display: 'flex',
+                                                        alignItems: 'flex-start',
+                                                        gap: '8px',
+                                                        padding: selectMode ? '2px 4px' : '0',
                                                     }}>
-                                                    {showTime && (
-                                                        <p style={{
-                                                            textAlign: 'center',
-                                                            fontSize: '11px',
-                                                            color:
-                                                                'var(--text-faint)',
-                                                            margin: '8px 0' }}>
-                                                            {timeAgo(
-                                                                msg.timestamp)}
-                                                        </p>
-                                                    )}
-                                                    {!isOwn && (idx === 0 ||
-                                                        groupMessages[idx-1]
-                                                        .senderUsername !==
-                                                        msg.senderUsername) && (
-                                                        <p style={{
-                                                            fontSize: '11px',
-                                                            color:
-                                                                'var(--primary)',
-                                                            fontWeight: '600',
-                                                            margin:
-                                                                '4px 0 2px 36px' }}>
-                                                            @{msg.senderUsername}
-                                                        </p>
-                                                    )}
-                                                    <div
-                                                        onContextMenu={e => {
-                                                            if (isDeleted)
-                                                                return;
-                                                            e.preventDefault();
-                                                            e.stopPropagation();
-                                                            setGroupContextMenu(
-                                                                { x: e.clientX,
-                                                                  y: e.clientY,
-                                                                  msg });
-                                                        }}
-                                                        style={{ display: 'flex',
-                                                            justifyContent:
-                                                                isOwn
-                                                                ? 'flex-end'
-                                                                : 'flex-start',
-                                                            alignItems:
-                                                                'flex-end',
-                                                            gap: '8px',
-                                                            marginBottom: '2px',
-                                                            padding: '2px 4px' }}>
 
-                                                        {!isOwn && (
-                                                            <div style={
-                                                                M.avatarBase(28)}>
-                                                                {msg.senderUsername
-                                                                    ?.[0]
-                                                                    ?.toUpperCase()}
-                                                            </div>
+                                                    {/* Checkbox in select mode */}
+                                                    {selectMode && (
+                                                        <div style={{
+                                                            width: '20px', height: '20px',
+                                                            borderRadius: '50%',
+                                                            border: '2px solid',
+                                                            borderColor: selectedMessages.has(msg.id)
+                                                                ? 'var(--primary)' : 'var(--border)',
+                                                            background: selectedMessages.has(msg.id)
+                                                                ? 'var(--primary)' : 'transparent',
+                                                            display: 'flex', alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            flexShrink: 0, marginTop: '12px',
+                                                            transition: 'all 0.15s'
+                                                        }}>
+                                                            {selectedMessages.has(msg.id) && (
+                                                                <span style={{ color: '#fff',
+                                                                    fontSize: '11px',
+                                                                    lineHeight: 1 }}>✓</span>
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                    {/* Existing message content — wrap in flex-1 div */}
+                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                        {showTime && (
+                                                            <p style={{ textAlign: 'center',
+                                                                fontSize: '11px',
+                                                                color: 'var(--text-faint)',
+                                                                margin: '8px 0' }}>
+                                                                {timeAgo(msg.timestamp)}
+                                                            </p>
                                                         )}
+                                                        {!isOwn && (idx === 0 ||
+                                                            groupMessages[idx-1].senderUsername !==
+                                                            msg.senderUsername) && (
+                                                            <p style={{ fontSize: '11px',
+                                                                color: 'var(--primary)',
+                                                                fontWeight: '600',
+                                                                margin: '4px 0 2px 36px' }}>
+                                                                @{msg.senderUsername}
+                                                            </p>
+                                                        )}
+                                                        <div
+                                                            onContextMenu={e => {
+                                                                if (isDeleted || selectMode) return;
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                setGroupContextMenu({ x: e.clientX, y: e.clientY, msg });
+                                                            }}
+                                                            style={{ display: 'flex',
+                                                                justifyContent: isOwn ? 'flex-end' : 'flex-start',
+                                                                alignItems: 'flex-end',
+                                                                gap: '8px',
+                                                                marginBottom: '2px',
+                                                                padding: '2px 4px' }}>
+
+                                                            {!isOwn && (
+                                                                <div style={{
+                                                                    width: '28px', height: '28px',
+                                                                    borderRadius: '50%',
+                                                                    background: 'var(--primary)',
+                                                                    display: 'flex', alignItems: 'center',
+                                                                    justifyContent: 'center',
+                                                                    fontSize: '11px', fontWeight: '600',
+                                                                    color: '#fff', flexShrink: 0,
+                                                                    overflow: 'hidden',
+                                                                    cursor: 'pointer'
+                                                                }}
+                                                                onClick={() => window.location.href =
+                                                                    `/user/${msg.senderUsername}`}>
+                                                                    {msg.senderProfilePicture ? (
+                                                                        <img
+                                                                            src={`${BASE}${msg.senderProfilePicture}`}
+                                                                            alt={msg.senderUsername}
+                                                                            style={{ width: '100%', height: '100%',
+                                                                                objectFit: 'cover' }} />
+                                                                    ) : msg.senderUsername?.[0]?.toUpperCase()}
+                                                                </div>
+                                                            )}
 
                                                         <div style={{
                                                             maxWidth: '65%' }}>
-                                                            {msg.replyToId
-                                                                && !isDeleted && (
-                                                                <div style={
-                                                                    M.replyPreview()}>
-                                                                    <p style={{
-                                                                        fontSize:
-                                                                            '11px',
-                                                                        fontWeight:
-                                                                            '600',
-                                                                        margin:
-                                                                            '0 0 2px',
-                                                                        color:
-                                                                            'var(--primary)' }}>
-                                                                        @{msg.replyToSenderUsername}
-                                                                    </p>
+                                                        {msg.replyToId
+                                                            && !isDeleted && (
+                                                            <div
+                                                                onClick={() => scrollToMessage(msg.replyToId)}
+                                                                style={{
+                                                                    ...M.replyPreview(),
+                                                                    cursor: 'pointer'
+                                                                }}>
+                                                                <p style={{
+                                                                    fontSize:
+                                                                        '11px',
+                                                                    fontWeight:
+                                                                        '600',
+                                                                    margin:
+                                                                        '0 0 2px',
+                                                                    color:
+                                                                        'var(--primary)' }}>
+                                                                    @{msg.replyToSenderUsername}
+                                                                </p>
                                                                     <p style={{
                                                                         fontSize:
                                                                             '11px',
@@ -2484,26 +3248,27 @@ const MessagingPage = () => {
                                                                         '1px solid var(--border)' }}>
                                                                     🚫 This message was deleted
                                                                 </div>
-                                                            ) : msg.messageType
-                                                                === 'POST' &&
-                                                                msg.sharedPostId
-                                                                ? (
-                                                                <SharedPostCard
-                                                                    msg={msg} />
-                                                            ) : ['IMAGE',
-                                                                'VIDEO',
-                                                                'FILE'].includes(
-                                                                msg.messageType)
-                                                                ? (
-                                                                renderMedia(
-                                                                    msg, isOwn)
+                                                            ) : msg.messageType === 'POST' ? (
+                                                                <SharedPostCard msg={msg} />    
+                                                            ) : msg.messageType === 'PORTFOLIO' ? (
+                                                                <SharedPortfolioCard
+                                                                    msg={msg}
+                                                                    onOpen={(data) => {
+                                                                        // Use data.username (portfolio owner) NOT msg.senderUsername (forwarder)
+                                                                        const owner = data.username || msg.senderUsername;
+                                                                        const url = data.projectId
+                                                                            ? `/user/${owner}/portfolio#project-${data.projectId}`
+                                                                            : `/user/${owner}/portfolio`;
+                                                                        window.location.href = url;
+                                                                    }} />
+                                                            ) : ['IMAGE', 'VIDEO', 'FILE'].includes(msg.messageType) ? (
+                                                                renderMedia(msg, isOwn)
                                                             ) : (
-                                                                <div style={
-                                                                    M.msgBubble(
-                                                                        isOwn)}>
-                                                                    {msg.content}
+                                                                <div style={M.msgBubble(isOwn)}>
+                                                                    {renderTextWithLinks(msg.content, isOwn)}
                                                                 </div>
                                                             )}
+
 
                                                             {!isDeleted
                                                                 && msg.isEdited && (
@@ -2527,11 +3292,93 @@ const MessagingPage = () => {
                                                                     </span>
                                                                 </div>
                                                             )}
+                                                            {(() => {
+                                                                if (isDeleted || msg.messageType === 'SYSTEM') return null;
+
+                                                                const readers = groupReadStatus[activeGroupId] || [];
+                                                                const msgTime = new Date(msg.timestamp).getTime();
+
+                                                                const nextSameSenderMsg = groupMessages
+                                                                    .slice(idx + 1)
+                                                                    .find(m => m.senderUsername === msg.senderUsername
+                                                                        && !m.deletedForEveryone
+                                                                        && m.messageType !== 'SYSTEM');
+                                                                const nextSameTime = nextSameSenderMsg
+                                                                    ? new Date(nextSameSenderMsg.timestamp).getTime()
+                                                                    : Infinity;
+                                                                    
+                                                                const seenHere = readers.filter(r => {
+                                                                    if (!r.lastReadAt) return false;
+                                                                    if (r.username === msg.senderUsername) return false;
+                                                                    const readTime = new Date(r.lastReadAt).getTime();
+                                                                    return readTime >= msgTime && readTime < nextSameTime;
+                                                                });
+
+                                                                if (seenHere.length === 0) return null;
+
+                                                                return (
+                                                                    <div style={{ display: 'flex',
+                                                                        justifyContent: isOwn ? 'flex-end' : 'flex-start',
+                                                                        marginTop: '4px', gap: '3px',
+                                                                        alignItems: 'center' }}>
+                                                                        {seenHere.slice(0, 5).map(r => (
+                                                                            <div key={r.userId}
+                                                                                className="receipt-avatar-wrap">
+                                                                                <div style={{ width: '20px', height: '20px',
+                                                                                    borderRadius: '50%',
+                                                                                    background: 'var(--primary-bg)',
+                                                                                    border: '1.5px solid var(--primary)',
+                                                                                    overflow: 'hidden',
+                                                                                    display: 'flex', alignItems: 'center',
+                                                                                    justifyContent: 'center',
+                                                                                    fontSize: '9px', fontWeight: '700',
+                                                                                    color: 'var(--primary)',
+                                                                                    cursor: 'default', flexShrink: 0 }}>
+                                                                                    {r.profilePictureUrl ? (
+                                                                                        <img
+                                                                                            src={`${BASE}${r.profilePictureUrl}`}
+                                                                                            alt={r.username}
+                                                                                            style={{ width: '100%',
+                                                                                                height: '100%',
+                                                                                                objectFit: 'cover' }} />
+                                                                                    ) : r.username?.[0]?.toUpperCase()}
+                                                                                </div>
+                                                                                <div className="receipt-tooltip">
+                                                                                    @{r.username} seen
+                                                                                    <div style={{
+                                                                                        position: 'absolute',
+                                                                                        bottom: '-5px',
+                                                                                        ...(isOwn ? { right: '7px' } : { left: '7px' }),
+                                                                                        width: '8px', height: '8px',
+                                                                                        background: 'var(--modal-bg)',
+                                                                                        border: '1px solid var(--border)',
+                                                                                        borderTop: 'none', borderLeft: 'none',
+                                                                                        transform: 'rotate(45deg)'
+                                                                                    }} />
+                                                                                </div>
+                                                                            </div>
+                                                                        ))}
+                                                                        {seenHere.length > 5 && (
+                                                                            <div style={{ width: '20px', height: '20px',
+                                                                                borderRadius: '50%',
+                                                                                background: 'var(--input-bg)',
+                                                                                border: '1.5px solid var(--border)',
+                                                                                display: 'flex', alignItems: 'center',
+                                                                                justifyContent: 'center',
+                                                                                fontSize: '9px', fontWeight: '700',
+                                                                                color: 'var(--text-muted)' }}>
+                                                                                +{seenHere.length - 5}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     </div>
                                                 </div>
-                                            );
-                                        })}
+                                            </div>
+                                        );
+                                    })}
 
                                         {groupTypingUser && (
                                             <div style={{ display: 'flex',
@@ -2604,6 +3451,48 @@ const MessagingPage = () => {
                                                 style={{ fontSize: '18px' }}>
                                                 ×
                                             </button>
+                                        </div>
+                                    )}
+
+                                    {selectMode && (
+                                        <div style={{
+                                            padding: '10px 16px',
+                                            borderTop: '1px solid var(--border)',
+                                            background: 'var(--primary-bg)',
+                                            display: 'flex', alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            flexShrink: 0 }}>
+                                            <div style={{ display: 'flex',
+                                                alignItems: 'center', gap: '10px' }}>
+                                                <button onClick={exitSelectMode}
+                                                    className="btn-icon"
+                                                    style={{ fontSize: '18px' }}>×</button>
+                                                <span style={{ fontSize: '13px', fontWeight: '600',
+                                                    color: 'var(--text-primary)' }}>
+                                                    {selectedMessages.size} selected
+                                                </span>
+                                            </div>
+                                            <div style={{ display: 'flex', gap: '8px' }}>
+                                                <button
+                                                    onClick={() => {
+                                                        if (selectedMessages.size === 0) return;
+                                                        setShowBulkDeleteGroupModal(true);
+                                                    }}
+                                                    disabled={selectedMessages.size === 0}
+                                                    className="btn-secondary"
+                                                    style={{ padding: '6px 14px', fontSize: '12px',
+                                                        opacity: selectedMessages.size === 0 ? 0.5 : 1 }}>
+                                                    🗑️ Delete ({selectedMessages.size})
+                                                </button>
+                                                <button
+                                                    onClick={handleBulkForward}
+                                                    disabled={selectedMessages.size === 0}
+                                                    className="btn-primary"
+                                                    style={{ padding: '6px 14px', fontSize: '12px',
+                                                        opacity: selectedMessages.size === 0 ? 0.5 : 1 }}>
+                                                    ↗️ Forward ({selectedMessages.size})
+                                                </button>
+                                            </div>
                                         </div>
                                     )}
 
@@ -2765,9 +3654,11 @@ const MessagingPage = () => {
                                             `/user/${activeConv?.otherUsername}`}
                                         style={{ flex: 1, cursor: 'pointer' }}>
                                         <p style={{ fontSize: '15px', fontWeight: '600',
-                                            margin: 0, color: 'var(--text-primary)' }}>
-                                            {activeConv?.otherFullName ||
-                                                `@${activeConv?.otherUsername}`}
+                                            margin: 0, color: 'var(--text-primary)',
+                                            display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                            <span>{activeConv?.otherFullName ||
+                                                `@${activeConv?.otherUsername}`}</span>
+                                            {activeConv?.otherIsVerified && <VerifiedBadge size={14} />}
                                         </p>
                                         <p style={{ fontSize: '11px',
                                             color: 'var(--text-muted)', margin: 0 }}>
@@ -2874,6 +3765,19 @@ const MessagingPage = () => {
                                                 </svg>
                                                 Shared Posts
                                             </div>
+
+                                            <div onClick={() => {
+                                                    setShowHeaderMenu(false);
+                                                    setShowReportUser(true);
+                                                }}
+                                                style={{ padding: '11px 16px', fontSize: '13px',
+                                                    color: 'var(--danger)', cursor: 'pointer',
+                                                    display: 'flex', alignItems: 'center', gap: '10px' }}
+                                                onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                                onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                                🚩 Report User
+                                            </div>
+
                                             </div>
                                         )}
                                     </div>
@@ -3027,175 +3931,157 @@ const MessagingPage = () => {
 
                                             return (
                                                 <div key={msg.id} id={`msg-${msg.id}`}
+                                                    onClick={selectMode1v1
+                                                        ? () => toggleSelect1v1(msg.id)
+                                                        : undefined}
                                                     style={{
                                                         borderRadius: '10px',
-                                                        transition: 'background 0.3s',
-                                                        background: highlightedId === msg.id
+                                                        transition: 'background 0.2s',
+                                                        background: selectedMessages1v1.has(msg.id)
+                                                            ? 'var(--primary-bg)'
+                                                            : highlightedId === msg.id
                                                             ? 'var(--primary-bg)' : 'transparent',
-                                                        outline: highlightedId === msg.id
+                                                        outline: selectedMessages1v1.has(msg.id)
+                                                            ? '2px solid var(--primary-border)'
+                                                            : highlightedId === msg.id
                                                             ? '2px solid var(--primary-border)' : 'none',
+                                                        cursor: selectMode1v1 ? 'pointer' : 'default',
+                                                        display: 'flex',
+                                                        alignItems: 'flex-start',
+                                                        gap: '8px',
+                                                        padding: selectMode1v1 ? '2px 4px' : '0',
                                                     }}>
-                                                    {showTime && (
-                                                        <p style={{
-                                                            textAlign: 'center',
-                                                            fontSize: '11px',
-                                                            color:
-                                                                'var(--text-faint)',
-                                                            margin: '8px 0' }}>
-                                                            {timeAgo(
-                                                                msg.timestamp)}
-                                                        </p>
-                                                    )}
-                                                    <div id={`msg-${msg.id}`}
-                                                        onContextMenu={e => {
-                                                            if (isDeleted)
-                                                                return;
-                                                            e.preventDefault();
-                                                            e.stopPropagation();
-                                                            setContextMenu({
-                                                                x: e.clientX,
-                                                                y: e.clientY,
-                                                                msg });
-                                                        }}
-                                                        className={isHighlighted
-                                                            ? 'highlight-msg'
-                                                            : ''}
-                                                        style={{ display: 'flex',
-                                                            justifyContent:
-                                                                isOwn
-                                                                ? 'flex-end'
-                                                                : 'flex-start',
-                                                            alignItems:
-                                                                'flex-end',
-                                                            gap: '8px',
-                                                            marginBottom: '2px',
-                                                            padding: '2px 4px',
-                                                            borderRadius:
-                                                                '10px' }}>
 
-                                                        {!isOwn && (
-                                                            <div style={
-                                                                M.avatarBase(28)}>
-                                                                {msg.senderUsername
-                                                                    ?.[0]
-                                                                    ?.toUpperCase()}
-                                                            </div>
-                                                        )}
-
+                                                    {/* Checkbox */}
+                                                    {selectMode1v1 && (
                                                         <div style={{
-                                                            maxWidth: '65%' }}>
-                                                            {msg.replyToId &&
-                                                                !isDeleted && (
-                                                                <div onClick={
-                                                                    () =>
-                                                                    scrollToMessage(
-                                                                        msg.replyToId)}
-                                                                    style={
-                                                                        M.replyPreview()}>
-                                                                    <p style={{
-                                                                        fontSize:
-                                                                            '11px',
-                                                                        fontWeight:
-                                                                            '600',
-                                                                        margin:
-                                                                            '0 0 2px',
-                                                                        color:
-                                                                            'var(--primary)' }}>
-                                                                        @{msg.replyToSenderUsername}
-                                                                    </p>
-                                                                    <p style={{
-                                                                        fontSize:
-                                                                            '11px',
-                                                                        color:
-                                                                            'var(--text-muted)',
-                                                                        margin: 0,
-                                                                        overflow:
-                                                                            'hidden',
-                                                                        textOverflow:
-                                                                            'ellipsis',
-                                                                        whiteSpace:
-                                                                            'nowrap',
-                                                                        maxWidth:
-                                                                            '200px' }}>
-                                                                        {msg.replyToContent}
-                                                                    </p>
-                                                                </div>
+                                                            width: '20px', height: '20px',
+                                                            borderRadius: '50%', border: '2px solid',
+                                                            borderColor: selectedMessages1v1.has(msg.id)
+                                                                ? 'var(--primary)' : 'var(--border)',
+                                                            background: selectedMessages1v1.has(msg.id)
+                                                                ? 'var(--primary)' : 'transparent',
+                                                            display: 'flex', alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            flexShrink: 0, marginTop: '12px',
+                                                            transition: 'all 0.15s'
+                                                        }}>
+                                                            {selectedMessages1v1.has(msg.id) && (
+                                                                <span style={{ color: '#fff',
+                                                                    fontSize: '11px', lineHeight: 1 }}>✓</span>
                                                             )}
+                                                        </div>
+                                                    )}
 
-                                                            {isDeleted ? (
-                                                                <div style={{
-                                                                    padding:
-                                                                        '8px 12px',
-                                                                    background:
-                                                                        'var(--input-bg)',
-                                                                    borderRadius:
-                                                                        '12px',
-                                                                    fontSize:
-                                                                        '13px',
-                                                                    color:
-                                                                        'var(--text-faint)',
-                                                                    fontStyle:
-                                                                        'italic',
-                                                                    border:
-                                                                        '1px solid var(--border)' }}>
-                                                                    🚫 This message was deleted
-                                                                </div>
-                                                            ) : msg.messageType
-                                                                === 'POST' &&
-                                                                msg.sharedPostId
-                                                                ? (
-                                                                <SharedPostCard
-                                                                    msg={msg} />
-                                                            ) : ['IMAGE',
-                                                                'VIDEO',
-                                                                'FILE'].includes(
-                                                                msg.messageType)
-                                                                ? (
-                                                                renderMedia(
-                                                                    msg, isOwn)
-                                                            ) : (
-                                                                <div style={
-                                                                    M.msgBubble(
-                                                                        isOwn)}>
-                                                                    {msg.content}
-                                                                </div>
-                                                            )}
+                                                    {/* Original message content wrapper */}
+                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                        {showTime && (
+                                                            <p style={{ textAlign: 'center', fontSize: '11px',
+                                                                color: 'var(--text-faint)', margin: '8px 0' }}>
+                                                                {timeAgo(msg.timestamp)}
+                                                            </p>
+                                                        )}
+                                                        <div id={`msg-${msg.id}`}
+                                                            onContextMenu={e => {
+                                                                if (isDeleted || selectMode1v1) return;
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                setContextMenu({ x: e.clientX, y: e.clientY, msg });
+                                                            }}
+                                                            className={isHighlighted ? 'highlight-msg' : ''}
+                                                            style={{ display: 'flex',
+                                                                justifyContent: isOwn ? 'flex-end' : 'flex-start',
+                                                                alignItems: 'flex-end', gap: '8px',
+                                                                marginBottom: '2px', padding: '2px 4px',
+                                                                borderRadius: '10px' }}>
+                                                                {!isOwn && (
+                                                                    <div style={{
+                                                                        width: '28px', height: '28px',
+                                                                        borderRadius: '50%',
+                                                                        background: 'var(--primary)',
+                                                                        display: 'flex', alignItems: 'center',
+                                                                        justifyContent: 'center',
+                                                                        fontSize: '11px', fontWeight: '600',
+                                                                        color: '#fff', flexShrink: 0,
+                                                                        overflow: 'hidden',
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                    onClick={() => window.location.href =
+                                                                        `/user/${msg.senderUsername}`}>
+                                                                        {msg.senderProfilePicture ? (
+                                                                            <img
+                                                                                src={`${BASE}${msg.senderProfilePicture}`}
+                                                                                alt={msg.senderUsername}
+                                                                                style={{ width: '100%', height: '100%',
+                                                                                    objectFit: 'cover' }} />
+                                                                        ) : msg.senderUsername?.[0]?.toUpperCase()}
+                                                                    </div>
+                                                                )}
 
-                                                            {!isDeleted && (
-                                                                <div style={{
-                                                                    display:
-                                                                        'flex',
-                                                                    justifyContent:
-                                                                        isOwn
-                                                                        ? 'flex-end'
-                                                                        : 'flex-start',
-                                                                    gap: '6px',
-                                                                    marginTop:
-                                                                        '2px' }}>
-                                                                    {msg.isEdited && (
-                                                                        <span style={{
-                                                                            fontSize:
-                                                                                '10px',
-                                                                            color:
-                                                                                'var(--text-faint)',
-                                                                            fontStyle:
-                                                                                'italic' }}>
-                                                                            edited
-                                                                        </span>
-                                                                    )}
-                                                                    {isOwn && (
-                                                                        <span style={{
-                                                                            fontSize:
-                                                                                '10px',
-                                                                            color:
-                                                                                'var(--text-faint)' }}>
-                                                                            {msg.isRead
-                                                                                ? '✓✓'
-                                                                                : '✓'}
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            )}
+                                                            <div style={{ maxWidth: '65%' }}>
+                                                                {msg.replyToId && !isDeleted && (
+                                                                    <div onClick={() => scrollToMessage(msg.replyToId)}
+                                                                        style={M.replyPreview()}>
+                                                                        <p style={{ fontSize: '11px', fontWeight: '600',
+                                                                            margin: '0 0 2px', color: 'var(--primary)' }}>
+                                                                            @{msg.replyToSenderUsername}
+                                                                        </p>
+                                                                        <p style={{ fontSize: '11px',
+                                                                            color: 'var(--text-muted)', margin: 0,
+                                                                            overflow: 'hidden', textOverflow: 'ellipsis',
+                                                                            whiteSpace: 'nowrap', maxWidth: '200px' }}>
+                                                                            {msg.replyToContent}
+                                                                        </p>
+                                                                    </div>
+                                                                )}
+
+                                                                {isDeleted ? (
+                                                                    <div style={{ padding: '8px 12px',
+                                                                        background: 'var(--input-bg)',
+                                                                        borderRadius: '12px', fontSize: '13px',
+                                                                        color: 'var(--text-faint)', fontStyle: 'italic',
+                                                                        border: '1px solid var(--border)' }}>
+                                                                        🚫 This message was deleted
+                                                                    </div>
+                                                                ) : msg.messageType === 'POST' ? (
+                                                                 <SharedPostCard msg={msg} />
+                                                                ) : msg.messageType === 'PORTFOLIO' ? (
+                                                                    <SharedPortfolioCard
+                                                                        msg={msg}
+                                                                        onOpen={(data) => {
+                                                                            // Use data.username (portfolio owner) NOT msg.senderUsername (forwarder)
+                                                                            const owner = data.username || msg.senderUsername;
+                                                                            const url = data.projectId
+                                                                                ? `/user/${owner}/portfolio#project-${data.projectId}`
+                                                                                : `/user/${owner}/portfolio`;
+                                                                            window.location.href = url;
+                                                                        }} />
+                                                                ) : ['IMAGE', 'VIDEO', 'FILE'].includes(msg.messageType) ? (
+                                                                    renderMedia(msg, isOwn)
+                                                                ) : (
+                                                                    <div style={M.msgBubble(isOwn)}>
+                                                                        {renderTextWithLinks(msg.content, isOwn)}
+                                                                    </div>
+                                                                )}
+
+                                                                {!isDeleted && (
+                                                                    <div style={{ display: 'flex',
+                                                                        justifyContent: isOwn ? 'flex-end' : 'flex-start',
+                                                                        gap: '6px', marginTop: '2px' }}>
+                                                                        {msg.isEdited && (
+                                                                            <span style={{ fontSize: '10px',
+                                                                                color: 'var(--text-faint)',
+                                                                                fontStyle: 'italic' }}>edited</span>
+                                                                        )}
+                                                                        {isOwn && (
+                                                                            <span style={{ fontSize: '10px',
+                                                                                color: 'var(--text-faint)' }}>
+                                                                                {msg.isRead ? '✓✓' : '✓'}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -3232,6 +4118,49 @@ const MessagingPage = () => {
                                         )}
                                         <div ref={bottomRef} />
                                     </div>
+                                    
+                                    {/* 1-1 Select Mode Toolbar */}
+                                    {selectMode1v1 && (
+                                        <div style={{
+                                            padding: '10px 16px',
+                                            borderTop: '1px solid var(--border)',
+                                            background: 'var(--primary-bg)',
+                                            display: 'flex', alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            flexShrink: 0 }}>
+                                            <div style={{ display: 'flex',
+                                                alignItems: 'center', gap: '10px' }}>
+                                                <button onClick={exitSelectMode1v1}
+                                                    className="btn-icon"
+                                                    style={{ fontSize: '18px' }}>×</button>
+                                                <span style={{ fontSize: '13px', fontWeight: '600',
+                                                    color: 'var(--text-primary)' }}>
+                                                    {selectedMessages1v1.size} selected
+                                                </span>
+                                            </div>
+                                            <div style={{ display: 'flex', gap: '8px' }}>
+                                                <button
+                                                    onClick={() => {
+                                                        if (selectedMessages1v1.size === 0) return;
+                                                        setShowBulkDeleteModal1v1(true);
+                                                    }}
+                                                    disabled={selectedMessages1v1.size === 0}
+                                                    className="btn-secondary"
+                                                    style={{ padding: '6px 14px', fontSize: '12px',
+                                                        opacity: selectedMessages1v1.size === 0 ? 0.5 : 1 }}>
+                                                    🗑️ Delete ({selectedMessages1v1.size})
+                                                </button>
+                                                <button
+                                                    onClick={handleBulkForward1v1}
+                                                    disabled={selectedMessages1v1.size === 0}
+                                                    className="btn-primary"
+                                                    style={{ padding: '6px 14px', fontSize: '12px',
+                                                        opacity: selectedMessages1v1.size === 0 ? 0.5 : 1 }}>
+                                                    ↗️ Forward ({selectedMessages1v1.size})
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
 
                                     {/* Reply/Edit Bar */}
                                     {(replyTo || editingMsg) && (
@@ -3344,6 +4273,7 @@ const MessagingPage = () => {
                         // In MessagingPage, add callback for GroupInfoPanel
                         <GroupInfoPanel
                             key={activeGroup.id}
+                            ref={groupInfoPanelRef}
                             group={activeGroup}
                             wsEvent={groupWsEvent}
                             onClose={() => setShowGroupInfo(false)}
@@ -3385,33 +4315,47 @@ const MessagingPage = () => {
 
                 {/* Group Context Menu */}
                 {groupContextMenu && (() => {
+                    const canSend = !activeGroup?.onlyAdminsCanSend || activeGroup?.isAdmin;
                     const items = [
-                        { label: '↩️ Reply', action: () => {
+                        { label: '☑️ Select', action: () => {
+                            setSelectMode(true);
+                            setSelectedMessages(new Set([groupContextMenu.msg.id]));
+                            setGroupContextMenu(null);
+                        }},
+                        // ← Only show Reply if user can send
+                        ...(canSend ? [{ label: '↩️ Reply', action: () => {
                             setGroupReplyTo(groupContextMenu.msg);
                             setGroupContextMenu(null);
-                            setTimeout(() =>
-                                groupInputRef.current?.focus(), 100);
-                        }},
-                        ...(groupContextMenu.msg.senderUsername ===
-                            user?.username &&
-                            groupContextMenu.msg.messageType === 'TEXT'
+                            setTimeout(() => groupInputRef.current?.focus(), 100);
+                        }}] : []),
+                        // ← Forward always available
+                        // { label: '↗️ Forward', action: () => {
+                        //     setForwardingMsg(groupContextMenu.msg);
+                        //     setShowForwardModal(true);
+                        //     setGroupContextMenu(null);
+                        // }},
+                        ...(groupContextMenu.msg.messageType !== 'SYSTEM' ? [{
+                            label: '↗️ Forward', action: () => {
+                                setForwardingMsg(groupContextMenu.msg);
+                                setShowForwardModal(true);
+                                setGroupContextMenu(null);
+                            }
+                        }] : []),
+                        ...(groupContextMenu.msg.senderUsername === user?.username
+                            && groupContextMenu.msg.messageType === 'TEXT'
                             ? [{ label: '✏️ Edit', action: () => {
                                 setGroupEditingMsg(groupContextMenu.msg);
-                                setGroupContent(
-                                    groupContextMenu.msg.content);
+                                setGroupContent(groupContextMenu.msg.content);
                                 setGroupContextMenu(null);
-                                setTimeout(() =>
-                                    groupInputRef.current?.focus(), 100);
+                                setTimeout(() => groupInputRef.current?.focus(), 100);
                             }}] : []),
-                        ...(groupContextMenu.msg.senderUsername ===
-                            user?.username || activeGroup?.isAdmin
-                            ? [{ label: '🗑️ Delete', danger: true,
-                                action: () => {
-                                    setDeletingGroupMsg(
-                                        groupContextMenu.msg);
-                                    setShowGroupDeleteModal(true);
-                                    setGroupContextMenu(null);
-                                }}] : []),
+                        ...(groupContextMenu.msg.senderUsername === user?.username
+                            || activeGroup?.isAdmin
+                            ? [{ label: '🗑️ Delete', danger: true, action: () => {
+                                setDeletingGroupMsg(groupContextMenu.msg);
+                                setShowGroupDeleteModal(true);
+                                setGroupContextMenu(null);
+                            }}] : []),
                     ];
                     const pos = getMenuPosition(
                         groupContextMenu.x, groupContextMenu.y,
@@ -3479,6 +4423,52 @@ const MessagingPage = () => {
                                     setShowGroupDeleteModal(false);
                                     setDeletingGroupMsg(null);
                                 }} className="btn-secondary btn-full">
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Group Bulk Delete Modal */}
+                {showBulkDeleteGroupModal && (
+                    <div className="modal-overlay">
+                        <div className="modal-box" style={{ maxWidth: '360px' }}>
+                            <h3 style={{ margin: '0 0 8px',
+                                color: 'var(--text-primary)', fontSize: '16px' }}>
+                                Delete {selectedMessages.size} Messages
+                            </h3>
+                            <p style={{ color: 'var(--text-muted)', fontSize: '13px',
+                                margin: '0 0 1.5rem' }}>
+                                Who do you want to delete these for?
+                            </p>
+                            <div style={{ display: 'flex',
+                                flexDirection: 'column', gap: '8px' }}>
+                                <button
+                                    onClick={() => handleBulkDeleteGroup(false)}
+                                    className="btn-secondary btn-full"
+                                    style={{ textAlign: 'left' }}>
+                                    Delete for me only
+                                </button>
+                                {/* Show "delete for everyone" only if ALL selected
+                                    messages are mine OR I am admin */}
+                                {(() => {
+                                    const selectedMsgs = groupMessages.filter(
+                                        m => selectedMessages.has(m.id));
+                                    const allMine = selectedMsgs.every(
+                                        m => m.senderUsername === user?.username);
+                                    return (allMine || activeGroup?.isAdmin) && (
+                                        <button
+                                            onClick={() => handleBulkDeleteGroup(true)}
+                                            className="btn-danger btn-full"
+                                            style={{ textAlign: 'left' }}>
+                                            Delete for everyone
+                                        </button>
+                                    );
+                                })()}
+                                <button
+                                    onClick={() => setShowBulkDeleteGroupModal(false)}
+                                    className="btn-secondary btn-full">
                                     Cancel
                                 </button>
                             </div>
@@ -3869,93 +4859,682 @@ const MessagingPage = () => {
                 </div>
             )}
 
-            {/* Forward Modal */}
-            {showForwardModal && (
-                <div className="modal-overlay"
-                    onClick={() => setShowForwardModal(false)}>
-                    <div className="modal-box"
-                        onClick={e => e.stopPropagation()}>
+            {/* 1-1 Bulk Delete Modal */}
+            {showBulkDeleteModal1v1 && (
+                <div className="modal-overlay">
+                    <div className="modal-box" style={{ maxWidth: '360px' }}>
+                        <h3 style={{ margin: '0 0 8px',
+                            color: 'var(--text-primary)', fontSize: '16px' }}>
+                            Delete {selectedMessages1v1.size} Messages
+                        </h3>
+                        <p style={{ color: 'var(--text-muted)', fontSize: '13px',
+                            margin: '0 0 1.5rem' }}>
+                            Who do you want to delete these for?
+                        </p>
                         <div style={{ display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            marginBottom: '1rem' }}>
-                            <h3 style={{ margin: 0, fontSize: '16px',
-                                fontWeight: '600',
-                                color: 'var(--text-primary)' }}>
-                                Forward Message
-                            </h3>
-                            <button className="btn-icon"
-                                style={{ fontSize: '20px' }}
-                                onClick={() =>
-                                    setShowForwardModal(false)}>
-                                ×
+                            flexDirection: 'column', gap: '8px' }}>
+                            <button onClick={() => handleBulkDelete1v1(false)}
+                                className="btn-secondary btn-full"
+                                style={{ textAlign: 'left' }}>
+                                Delete for me only
                             </button>
-                        </div>
-                        <div style={{ overflowY: 'auto', flex: 1 }}>
-                            {conversations
-                                .filter(c => c.id !== activeConvId)
-                                .map(conv => {
-                                    const sent = forwardedTo[conv.id];
-                                    return (
-                                        <div key={conv.id}
-                                            style={{ display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '10px', padding: '10px',
-                                                borderRadius:
-                                                    'var(--radius-md)',
-                                                marginBottom: '4px' }}>
-                                            <Avatar
-                                                url={conv.otherProfilePicture}
-                                                size={38}
-                                                initial={conv.otherUsername
-                                                    ?.[0]?.toUpperCase()} />
-                                            <div style={{ flex: 1 }}>
-                                                <p style={{ fontSize: '14px',
-                                                    fontWeight: '600',
-                                                    margin: 0,
-                                                    color:
-                                                        'var(--text-primary)' }}>
-                                                    {conv.otherFullName ||
-                                                        `@${conv.otherUsername}`}
-                                                </p>
-                                                <p style={{ fontSize: '11px',
-                                                    color: 'var(--text-muted)',
-                                                    margin: 0 }}>
-                                                    @{conv.otherUsername}
-                                                </p>
-                                            </div>
-                                            <button
-                                                onClick={() =>
-                                                    handleForwardTo(conv.id)}
-                                                disabled={
-                                                    forwardLoading[conv.id]
-                                                    || sent}
-                                                style={{ padding: '6px 14px',
-                                                    background: sent
-                                                        ? 'var(--success-bg)'
-                                                        : 'var(--btn-gradient)',
-                                                    color: sent
-                                                        ? 'var(--success)'
-                                                        : '#fff',
-                                                    border: 'none',
-                                                    borderRadius:
-                                                        'var(--radius-md)',
-                                                    fontSize: '12px',
-                                                    cursor: sent
-                                                        ? 'default'
-                                                        : 'pointer',
-                                                    fontWeight: '500' }}>
-                                                {forwardLoading[conv.id]
-                                                    ? '...'
-                                                    : sent ? 'Sent ✓' : 'Send'}
-                                            </button>
-                                        </div>
-                                    );
-                                })}
+                            {(() => {
+                                const selectedMsgs = messages.filter(
+                                    m => selectedMessages1v1.has(m.id));
+                                const allMine = selectedMsgs.every(
+                                    m => m.senderUsername === user?.username);
+                                return allMine ? (
+                                    <button onClick={() => handleBulkDelete1v1(true)}
+                                        className="btn-danger btn-full"
+                                        style={{ textAlign: 'left' }}>
+                                        Delete for everyone
+                                    </button>
+                                ) : null;
+                            })()}
+                            <button onClick={() => setShowBulkDeleteModal1v1(false)}
+                                className="btn-secondary btn-full">
+                                Cancel
+                            </button>
                         </div>
                     </div>
                 </div>
             )}
+
+
+            {/* Forward Modal */}
+            {showForwardModal && forwardingMsg && (
+                <div className="modal-overlay"
+                    onClick={() => {
+                        setShowForwardModal(false);
+                        setForwardingMsg(null);
+                        setForwardSearch('');
+                        setForwardedTo({});
+                        setForwardLoading({});
+                    }}>
+                    <div className="modal-box"
+                        style={{ maxWidth: '420px', padding: 0,
+                            overflow: 'hidden' }}
+                        onClick={e => e.stopPropagation()}>
+
+                        {/* Header */}
+                        <div style={{ padding: '16px 20px',
+                            borderBottom: '1px solid var(--border)',
+                            display: 'flex', alignItems: 'center',
+                            justifyContent: 'space-between' }}>
+                            <h3 style={{ margin: 0, fontSize: '16px',
+                                fontWeight: '700',
+                                color: 'var(--text-primary)' }}>
+                                Forward Message
+                            </h3>
+                            <button onClick={() => {
+                                setShowForwardModal(false);
+                                setForwardingMsg(null);
+                                setForwardSearch('');
+                                setForwardedTo({});
+                                setForwardLoading({});
+                            }} className="btn-icon"
+                                style={{ fontSize: '20px' }}>×</button>
+                        </div>
+
+                        {/* Search */}
+                        <div style={{ padding: '12px 16px',
+                            borderBottom: '1px solid var(--border)' }}>
+                            <input
+                                value={forwardSearch}
+                                onChange={e => setForwardSearch(e.target.value)}
+                                placeholder="Search chats and groups..."
+                                className="input"
+                                style={{ fontSize: '13px' }}
+                                autoFocus />
+                        </div>
+
+                        {/* List */}
+                        <div style={{ maxHeight: '380px', overflowY: 'auto' }}>
+                            {(() => {
+                                const q = forwardSearch.toLowerCase();
+
+                                const convItems = conversations
+                                    .filter(c => !q ||
+                                        c.otherUsername?.toLowerCase().includes(q) ||
+                                        c.otherFullName?.toLowerCase().includes(q))
+                                    .map(c => ({
+                                        type: 'conv',
+                                        id: c.id,
+                                        name: c.otherFullName || `@${c.otherUsername}`,
+                                        avatar: c.otherProfilePicture,
+                                        subtitle: '💬 Direct message',
+                                        time: c.lastMessageTime || 0,
+                                        canSend: true
+                                    }));
+
+                                const groupItems = groups
+                                    .filter(g => !q ||
+                                        g.name?.toLowerCase().includes(q))
+                                    .map(g => ({
+                                        type: 'group',
+                                        id: g.id,
+                                        name: g.name,
+                                        avatar: g.avatarUrl,
+                                        subtitle: `👥 ${g.memberCount} members`,
+                                        time: g.lastMessageTime || 0,
+                                        canSend: !g.onlyAdminsCanSend || g.isAdmin,
+                                        adminsOnly: g.onlyAdminsCanSend && !g.isAdmin
+                                    }));
+
+                                const all = [...convItems, ...groupItems]
+                                    .sort((a, b) =>
+                                        new Date(b.time) - new Date(a.time));
+
+                                if (all.length === 0) {
+                                    return (
+                                        <div style={{ padding: '2rem',
+                                            textAlign: 'center',
+                                            color: 'var(--text-muted)',
+                                            fontSize: '13px' }}>
+                                            No chats found
+                                        </div>
+                                    );
+                                }
+
+                                return all.map(item => {
+                                    const itemKey = `${item.type}-${item.id}`;
+                                    const sent = forwardedTo[itemKey];
+                                    const loading = forwardLoading[itemKey];
+
+                                    return (
+                                        <div key={itemKey}
+                                            style={{ display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '12px',
+                                                padding: '10px 16px',
+                                                borderBottom: '1px solid var(--border-light)' }}>
+
+                                            {/* Avatar */}
+                                            <div style={{ width: '42px',
+                                                height: '42px',
+                                                borderRadius: item.type === 'group'
+                                                    ? '12px' : '50%',
+                                                background: 'var(--primary-bg)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                fontSize: '16px',
+                                                fontWeight: '600',
+                                                color: 'var(--primary)',
+                                                overflow: 'hidden',
+                                                flexShrink: 0 }}>
+                                                {item.avatar ? (
+                                                    <img
+                                                        src={`${BASE}${item.avatar}`}
+                                                        alt={item.name}
+                                                        style={{ width: '100%',
+                                                            height: '100%',
+                                                            objectFit: 'cover' }} />
+                                                ) : item.type === 'group'
+                                                    ? '👥'
+                                                    : item.name?.[0]?.toUpperCase()}
+                                            </div>
+
+                                            {/* Info */}
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <p style={{ margin: 0,
+                                                    fontSize: '14px',
+                                                    fontWeight: '600',
+                                                    color: 'var(--text-primary)',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    whiteSpace: 'nowrap' }}>
+                                                    {item.name}
+                                                </p>
+                                                <p style={{ margin: 0,
+                                                    fontSize: '11px',
+                                                    color: item.adminsOnly
+                                                        ? 'var(--text-faint)'
+                                                        : 'var(--text-muted)' }}>
+                                                    {item.adminsOnly
+                                                        ? '🔒 Admins only'
+                                                        : item.subtitle}
+                                                </p>
+                                            </div>
+
+                                            {/* Send Button */}
+                                            <button
+                                                disabled={loading || sent || item.adminsOnly}
+                                                onClick={async () => {
+                                                    if (sent || loading
+                                                        || item.adminsOnly) return;
+                                                    setForwardLoading(p => ({
+                                                        ...p, [itemKey]: true }));
+                                                    try {
+                                                       if (item.type === 'conv') {
+                                                            // Check if the message being forwarded is a group message
+                                                            if (forwardingMsg.groupId) {
+                                                                await forwardGroupMsgToConv(item.id, forwardingMsg);
+                                                            } else {
+                                                                await forwardMessage(token, forwardingMsg.id, item.id);
+                                                            }
+                                                        } else {
+                                                            await forwardToGroup(
+                                                                item.id,
+                                                                forwardingMsg);
+                                                        }
+                                                        setForwardedTo(p => ({
+                                                            ...p, [itemKey]: true }));
+                                                    } catch (e) {
+                                                        console.error(
+                                                            'Forward failed', e);
+                                                    } finally {
+                                                        setForwardLoading(p => ({
+                                                            ...p, [itemKey]: false }));
+                                                    }
+                                                }}
+                                                className={sent
+                                                    ? 'btn-secondary'
+                                                    : 'btn-primary'}
+                                                style={{
+                                                    padding: '6px 14px',
+                                                    fontSize: '12px',
+                                                    flexShrink: 0,
+                                                    background: item.adminsOnly
+                                                        ? 'var(--border)'
+                                                        : sent
+                                                        ? 'var(--success-bg)'
+                                                        : undefined,
+                                                    color: item.adminsOnly
+                                                        ? 'var(--text-faint)'
+                                                        : sent
+                                                        ? 'var(--success)'
+                                                        : undefined,
+                                                    cursor: (item.adminsOnly || sent)
+                                                        ? 'not-allowed' : 'pointer' }}>
+                                                {loading ? '...'
+                                                    : sent ? 'Sent ✓' : 'Send'}
+                                            </button>
+                                        </div>
+                                    );
+                                });
+                            })()}
+                        </div>
+
+                        {/* Close button at bottom */}
+                        <div style={{ padding: '12px 16px',
+                            borderTop: '1px solid var(--border)',
+                            textAlign: 'center' }}>
+                            <button
+                                onClick={() => {
+                                    setShowForwardModal(false);
+                                    setForwardingMsg(null);
+                                    setForwardSearch('');
+                                    setForwardedTo({});
+                                    setForwardLoading({});
+                                }}
+                                className="btn-secondary"
+                                style={{ padding: '8px 32px',
+                                    fontSize: '13px' }}>
+                                Done
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Bulk Forward Modal */}
+            {showBulkForwardModal && bulkForwardMsgs.length > 0 && (
+                <div className="modal-overlay"
+                    onClick={() => {
+                        setShowBulkForwardModal(false);
+                        setBulkForwardMsgs([]);
+                        setBulkForwardedTo({});
+                        setBulkForwardLoading({});
+                    }}>
+                    <div className="modal-box"
+                        style={{ maxWidth: '420px', padding: 0,
+                            overflow: 'hidden' }}
+                        onClick={e => e.stopPropagation()}>
+
+                        {/* Header */}
+                        <div style={{ padding: '16px 20px',
+                            borderBottom: '1px solid var(--border)',
+                            display: 'flex', alignItems: 'center',
+                            justifyContent: 'space-between' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '16px',
+                                    fontWeight: '700',
+                                    color: 'var(--text-primary)' }}>
+                                    Forward {bulkForwardMsgs.length} Messages
+                                </h3>
+                                <p style={{ margin: '2px 0 0',
+                                    fontSize: '11px',
+                                    color: 'var(--text-muted)' }}>
+                                    Select where to forward
+                                </p>
+                            </div>
+                            <button onClick={() => {
+                                setShowBulkForwardModal(false);
+                                setBulkForwardMsgs([]);
+                                setBulkForwardedTo({});
+                                setBulkForwardLoading({});
+                            }} className="btn-icon"
+                                style={{ fontSize: '20px' }}>×</button>
+                        </div>
+
+                        {/* Selected messages preview */}
+                        <div style={{ padding: '10px 16px',
+                            borderBottom: '1px solid var(--border)',
+                            background: 'var(--input-bg)',
+                            maxHeight: '80px', overflowY: 'auto' }}>
+                            {bulkForwardMsgs.map(m => (
+                                <div key={m.id} style={{ fontSize: '11px',
+                                    color: 'var(--text-muted)',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                    marginBottom: '2px' }}>
+                                    <span style={{ color: 'var(--primary)',
+                                        fontWeight: '600' }}>
+                                        @{m.senderUsername}:
+                                    </span>{' '}
+                                    {m.messageType === 'IMAGE' ? '📷 Image'
+                                        : m.messageType === 'VIDEO' ? '🎥 Video'
+                                        : m.messageType === 'FILE' ? `📎 ${m.content}`
+                                        : m.messageType === 'POST' ? 'Shared a post'
+                                        : m.messageType === 'PORTFOLIO' ? (() => {
+                                            try {
+                                                const d = JSON.parse(m.content || '{}');
+                                                return `🚀 ${d.title || 'Portfolio'}`;
+                                            } catch { return '🚀 Portfolio'; }
+                                        })()
+                                        : m.content}
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Destination list */}
+                        <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                            {[
+                                ...conversations.map(c => ({
+                                    type: 'conv', id: c.id,
+                                    name: c.otherFullName || `@${c.otherUsername}`,
+                                    avatar: c.otherProfilePicture,
+                                    time: c.lastMessageTime || 0
+                                })),
+                                ...groups.map(g => ({
+                                    type: 'group', id: g.id,
+                                    name: g.name,
+                                    avatar: g.avatarUrl,
+                                    time: g.lastMessageTime || 0,
+                                    adminsOnly: g.onlyAdminsCanSend && !g.isAdmin
+                                }))
+                            ]
+                            .sort((a, b) =>
+                                new Date(b.time) - new Date(a.time))
+                            .map(item => {
+                                const itemKey = `${item.type}-${item.id}`;
+                                const sent = bulkForwardedTo[itemKey];
+                                const loading = bulkForwardLoading[itemKey];
+                                return (
+                                    <div key={itemKey}
+                                        style={{ display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '12px',
+                                            padding: '10px 16px',
+                                            borderBottom:
+                                                '1px solid var(--border-light)' }}>
+                                        <div style={{ width: '42px',
+                                            height: '42px',
+                                            borderRadius: item.type === 'group'
+                                                ? '12px' : '50%',
+                                            background: 'var(--primary-bg)',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontSize: '16px', fontWeight: '600',
+                                            color: 'var(--primary)',
+                                            overflow: 'hidden',
+                                            flexShrink: 0 }}>
+                                            {item.avatar ? (
+                                                <img src={`${BASE}${item.avatar}`}
+                                                    alt={item.name}
+                                                    style={{ width: '100%',
+                                                        height: '100%',
+                                                        objectFit: 'cover' }} />
+                                            ) : item.type === 'group'
+                                                ? '👥'
+                                                : item.name?.[0]?.toUpperCase()}
+                                        </div>
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <p style={{ margin: 0,
+                                                fontSize: '14px',
+                                                fontWeight: '600',
+                                                color: 'var(--text-primary)',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                whiteSpace: 'nowrap' }}>
+                                                {item.name}
+                                            </p>
+                                            {item.adminsOnly && (
+                                                <p style={{ margin: 0,
+                                                    fontSize: '11px',
+                                                    color: 'var(--text-faint)' }}>
+                                                    🔒 Admins only
+                                                </p>
+                                            )}
+                                        </div>
+                                        <button
+                                            disabled={loading || sent
+                                                || item.adminsOnly}
+                                            onClick={async () => {
+                                                if (sent || loading
+                                                    || item.adminsOnly) return;
+                                                setBulkForwardLoading(p => ({
+                                                    ...p, [itemKey]: true }));
+                                                try {
+                                                    // Forward each message sequentially
+                                                    for (const msg of bulkForwardMsgs) {
+                                                        if (item.type === 'conv') {
+                                                            if (msg.groupId) {
+                                                                await forwardGroupMsgToConv(
+                                                                    item.id, msg);
+                                                            } else {
+                                                                await forwardMessage(
+                                                                    token, msg.id, item.id);
+                                                            }
+                                                        } else {
+                                                            await forwardToGroup(
+                                                                item.id, msg);
+                                                        }
+                                                    }
+                                                    setBulkForwardedTo(p => ({
+                                                        ...p, [itemKey]: true }));
+                                                } catch (e) {
+                                                    console.error(
+                                                        'Bulk forward failed', e);
+                                                } finally {
+                                                    setBulkForwardLoading(p => ({
+                                                        ...p, [itemKey]: false }));
+                                                }
+                                            }}
+                                            className={sent
+                                                ? 'btn-secondary'
+                                                : 'btn-primary'}
+                                            style={{ padding: '6px 14px',
+                                                fontSize: '12px',
+                                                flexShrink: 0,
+                                                opacity: item.adminsOnly ? 0.4 : 1,
+                                                cursor: (item.adminsOnly || sent)
+                                                    ? 'not-allowed' : 'pointer' }}>
+                                            {loading ? '...'
+                                                : sent ? 'Sent ✓' : 'Send'}
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div style={{ padding: '12px 16px',
+                            borderTop: '1px solid var(--border)',
+                            textAlign: 'center' }}>
+                            <button onClick={() => {
+                                setShowBulkForwardModal(false);
+                                setBulkForwardMsgs([]);
+                                setBulkForwardedTo({});
+                                setBulkForwardLoading({});
+                            }} className="btn-secondary"
+                                style={{ padding: '8px 32px',
+                                    fontSize: '13px' }}>
+                                Done
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 1-1 Bulk Forward Modal */}
+            {showBulkForwardModal1v1 && bulkForwardMsgs1v1.length > 0 && (
+                <div className="modal-overlay"
+                    onClick={() => {
+                        setShowBulkForwardModal1v1(false);
+                        setBulkForwardMsgs1v1([]);
+                        setBulkForwardedTo1v1({});
+                        setBulkForwardLoading1v1({});
+                    }}>
+                    <div className="modal-box"
+                        style={{ maxWidth: '420px', padding: 0, overflow: 'hidden' }}
+                        onClick={e => e.stopPropagation()}>
+
+                        <div style={{ padding: '16px 20px',
+                            borderBottom: '1px solid var(--border)',
+                            display: 'flex', alignItems: 'center',
+                            justifyContent: 'space-between' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '16px',
+                                    fontWeight: '700', color: 'var(--text-primary)' }}>
+                                    Forward {bulkForwardMsgs1v1.length} Messages
+                                </h3>
+                                <p style={{ margin: '2px 0 0', fontSize: '11px',
+                                    color: 'var(--text-muted)' }}>
+                                    Select where to forward
+                                </p>
+                            </div>
+                            <button onClick={() => {
+                                setShowBulkForwardModal1v1(false);
+                                setBulkForwardMsgs1v1([]);
+                                setBulkForwardedTo1v1({});
+                                setBulkForwardLoading1v1({});
+                            }} className="btn-icon" style={{ fontSize: '20px' }}>×</button>
+                        </div>
+
+                        {/* Preview of selected messages */}
+                        <div style={{ padding: '10px 16px',
+                            borderBottom: '1px solid var(--border)',
+                            background: 'var(--input-bg)',
+                            maxHeight: '80px', overflowY: 'auto' }}>
+                            {bulkForwardMsgs1v1.map(m => (
+                                <div key={m.id} style={{ fontSize: '11px',
+                                    color: 'var(--text-muted)', overflow: 'hidden',
+                                    textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                    marginBottom: '2px' }}>
+                                    <span style={{ color: 'var(--primary)',
+                                        fontWeight: '600' }}>
+                                        @{m.senderUsername}:
+                                    </span>{' '}
+                                    {m.messageType === 'IMAGE' ? '📷 Image'
+                                        : m.messageType === 'VIDEO' ? '🎥 Video'
+                                        : m.messageType === 'FILE' ? `📎 ${m.content}`
+                                        : m.messageType === 'POST' ? 'Shared a post'
+                                        : m.messageType === 'PORTFOLIO' ? (() => {
+                                            try {
+                                                const d = JSON.parse(m.content || '{}');
+                                                return `🚀 ${d.title || 'Portfolio'}`;
+                                            } catch { return '🚀 Portfolio'; }
+                                        })()
+                                        : m.content}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                            {[
+                                ...conversations.map(c => ({
+                                    type: 'conv', id: c.id,
+                                    name: c.otherFullName || `@${c.otherUsername}`,
+                                    avatar: c.otherProfilePicture,
+                                    time: c.lastMessageTime || 0
+                                })),
+                                ...groups.map(g => ({
+                                    type: 'group', id: g.id,
+                                    name: g.name, avatar: g.avatarUrl,
+                                    time: g.lastMessageTime || 0,
+                                    adminsOnly: g.onlyAdminsCanSend && !g.isAdmin
+                                }))
+                            ]
+                            .sort((a, b) => new Date(b.time) - new Date(a.time))
+                            .map(item => {
+                                const itemKey = `${item.type}-${item.id}`;
+                                const sent = bulkForwardedTo1v1[itemKey];
+                                const loading = bulkForwardLoading1v1[itemKey];
+                                return (
+                                    <div key={itemKey}
+                                        style={{ display: 'flex', alignItems: 'center',
+                                            gap: '12px', padding: '10px 16px',
+                                            borderBottom: '1px solid var(--border-light)' }}>
+                                        <div style={{ width: '42px', height: '42px',
+                                            borderRadius: item.type === 'group' ? '12px' : '50%',
+                                            background: 'var(--primary-bg)',
+                                            display: 'flex', alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontSize: '16px', fontWeight: '600',
+                                            color: 'var(--primary)',
+                                            overflow: 'hidden', flexShrink: 0 }}>
+                                            {item.avatar ? (
+                                                <img src={`${BASE}${item.avatar}`}
+                                                    alt={item.name}
+                                                    style={{ width: '100%', height: '100%',
+                                                        objectFit: 'cover' }} />
+                                            ) : item.type === 'group'
+                                                ? '👥' : item.name?.[0]?.toUpperCase()}
+                                        </div>
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <p style={{ margin: 0, fontSize: '14px',
+                                                fontWeight: '600',
+                                                color: 'var(--text-primary)',
+                                                overflow: 'hidden', textOverflow: 'ellipsis',
+                                                whiteSpace: 'nowrap' }}>
+                                                {item.name}
+                                            </p>
+                                            {item.adminsOnly && (
+                                                <p style={{ margin: 0, fontSize: '11px',
+                                                    color: 'var(--text-faint)' }}>
+                                                    🔒 Admins only
+                                                </p>
+                                            )}
+                                        </div>
+                                        <button
+                                            disabled={loading || sent || item.adminsOnly}
+                                            onClick={async () => {
+                                                if (sent || loading || item.adminsOnly) return;
+                                                setBulkForwardLoading1v1(p => ({
+                                                    ...p, [itemKey]: true }));
+                                                try {
+                                                    for (const msg of bulkForwardMsgs1v1) {
+                                                        if (item.type === 'conv') {
+                                                            await forwardMessage(
+                                                                token, msg.id, item.id);
+                                                        } else {
+                                                            await forwardToGroup(item.id, msg);
+                                                        }
+                                                    }
+                                                    setBulkForwardedTo1v1(p => ({
+                                                        ...p, [itemKey]: true }));
+                                                } catch (e) {
+                                                    console.error('1v1 bulk forward failed', e);
+                                                } finally {
+                                                    setBulkForwardLoading1v1(p => ({
+                                                        ...p, [itemKey]: false }));
+                                                }
+                                            }}
+                                            className={sent ? 'btn-secondary' : 'btn-primary'}
+                                            style={{ padding: '6px 14px', fontSize: '12px',
+                                                flexShrink: 0,
+                                                opacity: item.adminsOnly ? 0.4 : 1,
+                                                cursor: (item.adminsOnly || sent)
+                                                    ? 'not-allowed' : 'pointer' }}>
+                                            {loading ? '...' : sent ? 'Sent ✓' : 'Send'}
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div style={{ padding: '12px 16px',
+                            borderTop: '1px solid var(--border)',
+                            textAlign: 'center' }}>
+                            <button onClick={() => {
+                                setShowBulkForwardModal1v1(false);
+                                setBulkForwardMsgs1v1([]);
+                                setBulkForwardedTo1v1({});
+                                setBulkForwardLoading1v1({});
+                            }} className="btn-secondary"
+                                style={{ padding: '8px 32px', fontSize: '13px' }}>
+                                Done
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showReportUser && activeConv?.otherUserId && (
+                <ReportModal
+                    reportedUserId={activeConv.otherUserId}
+                    onClose={() => setShowReportUser(false)} />
+            )}
+
+            {showReportGroup && activeGroup?.id && (
+                <ReportModal
+                    reportedGroupId={activeGroup.id}
+                    onClose={() => setShowReportGroup(false)} />
+            )}
+            
         </div>
     );
 };

@@ -26,7 +26,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/groups")
-@CrossOrigin(origins = "http://localhost:3000")
 @RequiredArgsConstructor
 public class GroupController {
 
@@ -72,6 +71,33 @@ public class GroupController {
         return ResponseEntity.ok(
             groupService.searchGroups(token, query));
     }
+    
+    @GetMapping("/{groupId}/read-receipts/{messageId}")
+    public ResponseEntity<?> getReadReceipts(
+            @RequestHeader("Authorization") String token,
+            @PathVariable Long groupId,
+            @PathVariable Long messageId) {
+        try {
+            return ResponseEntity.ok(
+                groupService.getReadReceipts(token, groupId, messageId));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
+    }
+    
+    @GetMapping("/{groupId}/read-status")
+    public ResponseEntity<?> getGroupReadStatus(
+            @RequestHeader("Authorization") String token,
+            @PathVariable Long groupId) {
+        try {
+            return ResponseEntity.ok(
+                groupService.getGroupReadStatus(token, groupId));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
+    }
 
     // ── Update group (admin only) ──────────────────────
     @PutMapping(value = "/{groupId}",
@@ -110,13 +136,28 @@ public class GroupController {
         }
     }
 
-    // ── Leave group ────────────────────────────────────
-    @PostMapping("/{groupId}/leave")
-    public ResponseEntity<Void> leaveGroup(
+    @PostMapping("/{groupId}/share-portfolio")
+    public ResponseEntity<?> sharePortfolio(
             @RequestHeader("Authorization") String token,
+            @PathVariable Long groupId,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(
+            groupService.sharePortfolio(token, groupId, body));
+    }
+    
+    @DeleteMapping("/{groupId}/leave")
+    public ResponseEntity<?> leaveGroup(@RequestHeader("Authorization") String token,
             @PathVariable Long groupId) {
-        groupService.leaveGroup(token, groupId);
-        return ResponseEntity.ok().build();
+        try {
+            groupService.leaveGroup(token, groupId);
+            return ResponseEntity.ok().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
     }
 
     // ── Get members ────────────────────────────────────
@@ -130,12 +171,17 @@ public class GroupController {
 
     // ── Add member ─────────────────────────────────────
     @PostMapping("/{groupId}/members/{userId}")
-    public ResponseEntity<GroupMemberResponse> addMember(
+    public ResponseEntity<?> addMember(
             @RequestHeader("Authorization") String token,
             @PathVariable Long groupId,
             @PathVariable Long userId) {
-        return ResponseEntity.ok(
-            groupService.addMember(token, groupId, userId));
+        try {
+            return ResponseEntity.ok(
+                groupService.addMember(token, groupId, userId));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
     }
 
     // ── Remove member (admin only) ─────────────────────
@@ -170,14 +216,19 @@ public class GroupController {
             groupService.getJoinRequests(token, groupId));
     }
 
+    // FIND the accept endpoint (or wherever handleJoinRequest is called):
     @PostMapping("/{groupId}/requests/{userId}/accept")
-    public ResponseEntity<Void> acceptRequest(
+    public ResponseEntity<?> acceptRequest(
             @RequestHeader("Authorization") String token,
             @PathVariable Long groupId,
             @PathVariable Long userId) {
-        groupService.handleJoinRequest(
-            token, groupId, userId, true);
-        return ResponseEntity.ok().build();
+        try {
+            groupService.handleJoinRequest(token, groupId, userId, true);
+            return ResponseEntity.ok().build();
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+        }
     }
 
     @PostMapping("/{groupId}/requests/{userId}/reject")
@@ -247,8 +298,8 @@ public class GroupController {
         return ResponseEntity.ok().build();
     }
 
-    @PutMapping("/{groupId}/read")
-    public ResponseEntity<Void> markAsRead(
+    @PostMapping("/{groupId}/read")
+    public ResponseEntity<?> markAsRead(
             @RequestHeader("Authorization") String token,
             @PathVariable Long groupId) {
         groupService.markAsRead(token, groupId);

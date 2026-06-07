@@ -15,6 +15,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface GroupMemberRepository
         extends JpaRepository<GroupMember, Long> {
@@ -49,4 +51,9 @@ public interface GroupMemberRepository
 
     // Count admins in group
     long countByGroupIdAndRole(Long groupId, String role);
+    
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM GroupMember gm WHERE gm.user.id = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
 }

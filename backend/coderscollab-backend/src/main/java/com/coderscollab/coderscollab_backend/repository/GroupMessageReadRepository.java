@@ -21,8 +21,8 @@ import java.util.Optional;
 public interface GroupMessageReadRepository
         extends JpaRepository<GroupMessageRead, Long> {
 
-    Optional<GroupMessageRead> findByGroupIdAndUserId(
-        Long groupId, Long userId);
+Optional<GroupMessageRead> findByGroupIdAndUserId(Long groupId, Long userId);
+
 
     // Upsert last read timestamp
     @Modifying

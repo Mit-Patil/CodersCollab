@@ -27,4 +27,6 @@ public class GroupMemberResponse {
     private Boolean muted;
     private LocalDateTime mutedUntil;
     private LocalDateTime joinedAt;
+    private Boolean isVerified;
+
 }
