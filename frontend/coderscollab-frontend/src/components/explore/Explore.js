@@ -3,9 +3,10 @@ import { useAuth } from '../../context/AuthContext';
 import { exploreUsers } from '../../api/exploreApi';
 import { followUser, unfollowUser,
     getFollowerCount, getFollowStatus } from '../../api/followerApi';
-import Navbar from '../common/Navbar';
 import SearchBar from './SearchBar';
 import UserCard from './UserCard';
+import ConfirmModal from '../common/ConfirmModal';
+
 
 const Explore = () => {
     const { token } = useAuth();
@@ -17,6 +18,7 @@ const Explore = () => {
     const [collabOnly, setCollabOnly] = useState(false);
     const [followLoading, setFollowLoading] = useState({});
     const [counts, setCounts] = useState({});
+    const [unfollowConfirm, setUnfollowConfirm] = useState(null);
 
     useEffect(() => { fetchUsers({}); }, []);
 
@@ -85,10 +87,9 @@ const Explore = () => {
 
     return (
         <div className="page">
-            <Navbar active="Explore" />
 
-            <div style={{ maxWidth: '1000px', margin: '0 auto',
-                padding: '1.5rem 1rem' }}>
+            <div style={{ maxWidth: '1200px', margin: '0 auto',
+                padding: '1.5rem 0.5rem' }}>
 
                 <SearchBar
                     search={search} setSearch={setSearch}
@@ -116,18 +117,39 @@ const Explore = () => {
                     </div>
                 ) : (
                     <div style={{ display: 'grid',
-                        gridTemplateColumns:
-                            'repeat(auto-fill, minmax(220px, 1fr))',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
                         gap: '1rem' }}>
                         {users.map(u => (
                             <UserCard key={u.id} user={u}
                                 counts={counts}
                                 followLoading={followLoading}
-                                onFollow={handleFollow} />
+                                onFollow={(userId, isFollowing) => {
+                                    if (isFollowing) {
+                                        setUnfollowConfirm(userId);
+                                    } else {
+                                        handleFollow(userId, false);
+                                    }
+                                }} />
                         ))}
                     </div>
                 )}
             </div>
+
+            <ConfirmModal
+                show={!!unfollowConfirm}
+                icon="👤"
+                iconBg="var(--danger-bg)"
+                title="Unfollow this developer?"
+                message="Their posts will no longer appear in your feed."
+                confirmLabel="Unfollow"
+                confirmClass="btn-danger"
+                onConfirm={() => {
+                    handleFollow(unfollowConfirm, true);
+                    setUnfollowConfirm(null);
+                }}
+                onCancel={() => setUnfollowConfirm(null)}
+            />
+
         </div>
     );
 };

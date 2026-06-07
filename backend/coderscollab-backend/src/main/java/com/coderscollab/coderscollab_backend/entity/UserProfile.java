@@ -64,6 +64,10 @@ public class UserProfile {
 
     @Column(name = "available_for_collab")
     private Boolean availableForCollab = true;
+    
+    @Builder.Default
+    @Column(name = "is_verified")
+    private Boolean isVerified = false;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt = LocalDateTime.now();

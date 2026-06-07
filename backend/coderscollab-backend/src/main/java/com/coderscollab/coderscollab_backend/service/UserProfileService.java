@@ -232,6 +232,9 @@ public UserProfileResponse getUserProfile(String token,
                 .skills(profile.getSkills())
                 .yearsOfExperience(profile.getYearsOfExperience())
                 .availableForCollab(profile.getAvailableForCollab())
+                .isVerified(profile.getIsVerified() != null
+                    ? profile.getIsVerified() : false)  
+                .oauthProvider(user.getOauthProvider())
                 .build();
     }
 }

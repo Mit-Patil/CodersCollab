@@ -37,4 +37,7 @@ public class UserProfileResponse {
     private Integer yearsOfExperience;
     private Boolean availableForCollab;
     private Boolean isPrivate;
+    private Boolean isVerified;
+    private String oauthProvider;
+
 }

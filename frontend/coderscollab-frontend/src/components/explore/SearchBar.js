@@ -42,10 +42,28 @@ const SearchBar = ({ search, setSearch, stack, setStack,
             <select value={stack}
                 onChange={e => setStack(e.target.value)}
                 className="input"
-                style={{ width: 'auto' }}>
-                <option value="">All Stacks</option>
+                style={{
+                    width: 'auto',
+                    background: 'var(--input-bg)',
+                    color: 'var(--text-primary)',
+                    // These two are the key fix:
+                    colorScheme: 'dark',
+                }}>
+                <option value=""
+                    style={{
+                        background: 'var(--card-bg-solid)',
+                        color: 'var(--text-primary)'
+                    }}>
+                    All Stacks
+                </option>
                 {STACKS.map(s => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}
+                        style={{
+                            background: 'var(--card-bg-solid)',
+                            color: 'var(--text-primary)'
+                        }}>
+                        {s}
+                    </option>
                 ))}
             </select>
 
