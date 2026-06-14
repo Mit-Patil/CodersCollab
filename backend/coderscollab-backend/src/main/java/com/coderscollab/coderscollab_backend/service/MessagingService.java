@@ -24,11 +24,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 @Service
 @RequiredArgsConstructor
 public class MessagingService {
 
+    private final SimpMessagingTemplate messagingTemplate;
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final MessageDeleteRepository messageDeleteRepository;
@@ -113,10 +115,9 @@ public class MessagingService {
                 .findByConversationIdOrderByTimestampAsc(conversationId)
                 .stream()
                 .filter(m -> {
-                    if (Boolean.TRUE.equals(m.getIsDeleted())
-                            && !Boolean.TRUE.equals(m.getDeletedForEveryone())) {
-                        return !messageDeleteRepository
-                                .existsByMessageIdAndUserId(m.getId(), currentUser.getId());
+                    if (messageDeleteRepository
+                            .existsByMessageIdAndUserId(m.getId(), currentUser.getId())) {
+                        return false;
                     }
                     return true;
                 })
@@ -137,7 +138,19 @@ public class MessagingService {
                 .isRead(false).isDeleted(false).isEdited(false)
                 .timestamp(LocalDateTime.now()).build();
         messageRepository.save(message);
-        return mapToMessageResponse(message, currentUser);
+        MessageResponse resp = mapToMessageResponse(message, currentUser);
+
+        Conversation conv = conversationRepository.findById(conversationId)
+            .orElse(null);
+        if (conv != null) {
+            Long otherId = conv.getUser1().getId().equals(currentUser.getId())
+                ? conv.getUser2().getId() : conv.getUser1().getId();
+            messagingTemplate.convertAndSend(
+                "/topic/user/" + currentUser.getId() + "/inbox", resp);
+            messagingTemplate.convertAndSend(
+                "/topic/user/" + otherId + "/inbox", resp);
+        }
+        return resp;
     }
 
     public MessageResponse sendSharedPost(String token, Long conversationId, Long postId) {
@@ -161,7 +174,10 @@ public class MessagingService {
         Conversation conversation = conversationRepository.findById(conversationId)
                 .orElseThrow(() -> new RuntimeException("Conversation not found"));
         String originalName = file.getOriginalFilename();
-        String fileName = UUID.randomUUID() + "_" + originalName;
+        String cleanName = originalName != null
+            ? originalName.replaceAll("[^a-zA-Z0-9._-]", "_")
+            : "file";
+        String fileName = UUID.randomUUID() + "_" + cleanName;
         Path uploadPath = Paths.get(UPLOAD_DIR);
         if (!Files.exists(uploadPath)) Files.createDirectories(uploadPath);
         Files.copy(file.getInputStream(), uploadPath.resolve(fileName),
@@ -314,6 +330,27 @@ public class MessagingService {
                 ? otherProfile.getIsVerified() : false)
                 .build();
     }
+    
+    private String getPortfolioReplyPreview(String content) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode node =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(content);
+            String t = node.has("title") ? node.get("title").asText() : null;
+            return "🚀 " + (t != null && !t.isEmpty() ? t : "Shared a portfolio");
+        } catch (Exception e) {
+            return "🚀 Shared a portfolio";
+        }
+    }
+    
+    private String stripCaption(String content) {
+        if (content == null) return null;
+        if (content.startsWith("%%CAPTION%%")) {
+            int end = content.indexOf("%%ENDCAPTION%%");
+            if (end != -1) return content.substring(end + 14).trim();
+        }
+        return content;
+    }
 
     private MessageResponse mapToMessageResponse(Message message, User currentUser) {
         UserProfile senderProfile = userProfileRepository
@@ -340,12 +377,15 @@ public class MessagingService {
             Message r = message.getReplyTo();
             builder.replyToId(r.getId())
                     .replyToSenderUsername(r.getSender().getUsername())
-                    .replyToContent(Boolean.TRUE.equals(r.getDeletedForEveryone())
-                        ? "This message was deleted"
-                        : "IMAGE".equals(r.getMessageType()) ? "📷 Image"
-                        : "VIDEO".equals(r.getMessageType()) ? "🎥 Video"
-                        : "FILE".equals(r.getMessageType())  ? "📎 " + r.getContent()
-                        : r.getContent())
+            .replyToContent(Boolean.TRUE.equals(r.getDeletedForEveryone())
+                ? "This message was deleted"
+                : "IMAGE".equals(r.getMessageType()) ? "📷 Image"
+                : "VIDEO".equals(r.getMessageType()) ? "🎥 Video"
+                : "FILE".equals(r.getMessageType())  ? "📎 " + r.getContent()
+                : "POST".equals(r.getMessageType())  ? "Shared a post"
+                : "PORTFOLIO".equals(r.getMessageType())
+                    ? getPortfolioReplyPreview(r.getContent())
+                    : r.getContent())
                     .replyToMediaUrl(r.getMediaUrl())
                     .replyToMediaType(r.getMediaType());
         }
@@ -357,8 +397,8 @@ public class MessagingService {
             List<String> imageUrls = postImageRepository
                     .findByPostIdOrderByDisplayOrderAsc(post.getId())
                     .stream().map(PostImage::getImageUrl).collect(Collectors.toList());
-            builder.sharedPostId(post.getId())
-                    .sharedPostContent(post.getContent())
+                builder.sharedPostId(post.getId())
+                    .sharedPostContent(stripCaption(post.getContent()))
                     .sharedPostType(post.getPostType())
                     .sharedPostUsername(post.getUser().getUsername())
                     .sharedPostProfilePicture(postOwnerProfile.getProfilePictureUrl())

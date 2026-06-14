@@ -42,7 +42,7 @@ public class GroupMessage {
     @JoinColumn(name = "reply_to_id")
     private GroupMessage replyTo;
 
-    @Column(columnDefinition = "TEXT", nullable = false)
+    @Column(columnDefinition = "TEXT", nullable = false,length = 4000)
     private String content;
 
     @Column(name = "message_type", length = 20)

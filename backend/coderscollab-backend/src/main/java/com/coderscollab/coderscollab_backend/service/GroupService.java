@@ -660,12 +660,9 @@ public class GroupService {
             .findByGroupIdOrderByTimestampAsc(groupId)
             .stream()
             .filter(m -> {
-                if (Boolean.TRUE.equals(m.getIsDeleted())
-                        && !Boolean.TRUE.equals(
-                            m.getDeletedForEveryone())) {
-                    return !messageDeleteRepository
-                        .existsByMessageIdAndUserId(
-                            m.getId(), user.getId());
+                if (messageDeleteRepository
+                        .existsByMessageIdAndUserId(m.getId(), user.getId())) {
+                    return false;
                 }
                 return true;
             })
@@ -883,9 +880,16 @@ public class GroupService {
             .equals(user.getId());
         boolean isAdmin = groupMemberRepository.isAdmin(
             msg.getGroup().getId(), user.getId());
+        boolean isMember = groupMemberRepository.existsByGroupIdAndUserId(
+            msg.getGroup().getId(), user.getId());
 
-        if (!isOwner && !isAdmin)
+        // Delete for everyone: only owner or admin
+        if (forEveryone && !isOwner && !isAdmin)
             throw new RuntimeException("Not authorized");
+
+        // Delete for me: any group member can do this
+        if (!forEveryone && !isMember)
+            throw new RuntimeException("Not a member of this group");
 
         if (forEveryone) {
             msg.setIsDeleted(true);
@@ -984,8 +988,11 @@ public class GroupService {
     // ── File save helper ───────────────────────────────
     private String saveFile(MultipartFile file,
             String folder) throws IOException {
-        String fileName = UUID.randomUUID()
-            + "_" + file.getOriginalFilename();
+        String originalName = file.getOriginalFilename();
+        String cleanName = originalName != null
+            ? originalName.replaceAll("[^a-zA-Z0-9._-]", "_")
+            : "file";
+        String fileName = UUID.randomUUID() + "_" + cleanName;
         Path path = Paths.get(UPLOAD_DIR + folder);
         if (!Files.exists(path)) Files.createDirectories(path);
         Files.copy(file.getInputStream(),
@@ -1046,6 +1053,18 @@ public class GroupService {
             .status(req.getStatus())
             .requestedAt(req.getRequestedAt())
             .build();
+    }
+    
+    private String getPortfolioReplyPreview(String content) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode node =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(content);
+            String t = node.has("title") ? node.get("title").asText() : null;
+            return "🚀 " + (t != null && !t.isEmpty() ? t : "Shared a portfolio");
+        } catch (Exception e) {
+            return "🚀 Shared a portfolio";
+        }
     }
     
     private GroupResponse mapToGroupResponse(
@@ -1161,6 +1180,15 @@ public class GroupService {
             ? profile.getIsVerified() : false)
             .build();
     }
+    
+    private String stripCaption(String content) {
+        if (content == null) return null;
+        if (content.startsWith("%%CAPTION%%")) {
+            int end = content.indexOf("%%ENDCAPTION%%");
+            if (end != -1) return content.substring(end + 14).trim();
+        }
+        return content;
+    }
 
     @Transactional
     public GroupMessageResponse mapToMessageResponse(
@@ -1194,16 +1222,15 @@ public class GroupService {
             GroupMessage r = msg.getReplyTo();
             b.replyToId(r.getId())
              .replyToSenderUsername(r.getSender().getUsername())
-             .replyToContent(Boolean.TRUE.equals(
-                 r.getDeletedForEveryone())
-                 ? "This message was deleted"
-                 : "IMAGE".equals(r.getMessageType())
-                     ? "📷 Image"
-                 : "VIDEO".equals(r.getMessageType())
-                     ? "🎥 Video"
-                 : "FILE".equals(r.getMessageType())
-                     ? "📎 " + r.getContent()
-                 : r.getContent());
+            .replyToContent(Boolean.TRUE.equals(r.getDeletedForEveryone())
+                ? "This message was deleted"
+                : "IMAGE".equals(r.getMessageType()) ? "📷 Image"
+                : "VIDEO".equals(r.getMessageType()) ? "🎥 Video"
+                : "FILE".equals(r.getMessageType())  ? "📎 " + r.getContent()
+                : "POST".equals(r.getMessageType())  ? "Shared a post"
+                : "PORTFOLIO".equals(r.getMessageType())
+                    ? getPortfolioReplyPreview(r.getContent())
+                    : r.getContent());
         }
 
         if ("POST".equals(msg.getMessageType())
@@ -1217,7 +1244,7 @@ public class GroupService {
                 .stream().map(PostImage::getImageUrl)
                 .collect(Collectors.toList());
             b.sharedPostId(post.getId())
-             .sharedPostContent(post.getContent())
+             .sharedPostContent(stripCaption(post.getContent()))
              .sharedPostType(post.getPostType())
              .sharedPostUsername(post.getUser().getUsername())
              .sharedPostImageUrls(imgs);

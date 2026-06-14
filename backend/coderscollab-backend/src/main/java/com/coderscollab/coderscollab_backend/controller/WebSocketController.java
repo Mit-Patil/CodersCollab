@@ -98,9 +98,11 @@ public class WebSocketController {
                 .deletedForEveryone(forAll)
                 .build();
 
-            Long senderId = messagingService.getSenderIdOfMessage(chatMessage.getMessageId());
-            broadcast(conversationId, ev, senderId,
-                messagingService.getOtherUserId(t, conversationId));
+            if (forAll) {
+                Long senderId = messagingService.getSenderIdOfMessage(chatMessage.getMessageId());
+                broadcast(conversationId, ev, senderId,
+                    messagingService.getOtherUserId(t, conversationId));
+            }
         } catch (Exception e) {
             System.err.println("[WS] deleteMessage: " + e.getMessage());
             e.printStackTrace();
@@ -222,10 +224,6 @@ public class WebSocketController {
             @Payload ChatMessage chatMessage,
             @Header("token") String token) {
         try {
-            System.out.println("[WS] group DELETE received: groupId=" + groupId 
-                + " messageId=" + chatMessage.getMessageId() 
-                + " forEveryone=" + chatMessage.getForEveryone());
-            
             String t = norm(token);
             boolean forAll = Boolean.TRUE.equals(chatMessage.getForEveryone());
             groupService.deleteMessage(t, chatMessage.getMessageId(), forAll);
@@ -237,15 +235,13 @@ public class WebSocketController {
                 .deletedForEveryone(forAll)
                 .build();
 
-            System.out.println("[WS] Broadcasting DELETE to group " + groupId);
-
-            // Broadcast to group topic
-            msg.convertAndSend("/topic/group/" + groupId, ev);
-
-            // Notify all members' inboxes
-            groupService.getMemberIds(groupId).forEach(memberId ->
-                msg.convertAndSend(inboxTopic(memberId), ev));
-
+            if (forAll) {
+                // Delete for everyone — broadcast to all members
+                msg.convertAndSend("/topic/group/" + groupId, ev);
+                groupService.getMemberIds(groupId).forEach(memberId ->
+                    msg.convertAndSend(inboxTopic(memberId), ev));
+            }
+            // Delete for me only — no broadcast, frontend handles it locally
         } catch (Exception e) {
             System.err.println("[WS] group DELETE ERROR: " + e.getMessage());
             e.printStackTrace();

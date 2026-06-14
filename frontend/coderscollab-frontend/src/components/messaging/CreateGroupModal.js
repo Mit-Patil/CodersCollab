@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { createGroup } from '../../api/groupApi';
+import VerifiedBadge from '../common/VerifiedBadge';
 
 const BASE = 'http://localhost:8080';
 
@@ -263,7 +264,10 @@ const CreateGroupModal = ({ onClose, onCreated }) => {
                                                     objectFit: 'cover' }} />
                                         ) : m.username?.[0]?.toUpperCase()}
                                     </div>
-                                    @{m.username}
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                                        @{m.username}
+                                        {m.isVerified && <VerifiedBadge size={11} />}
+                                    </span>
                                     <button onClick={() =>
                                         removeMember(m.id)}
                                         style={{ background: 'none',
@@ -345,8 +349,10 @@ const CreateGroupModal = ({ onClose, onCreated }) => {
                                         <p style={{ margin: 0,
                                             fontSize: '13px',
                                             fontWeight: '600',
-                                            color: 'var(--text-primary)' }}>
+                                            color: 'var(--text-primary)',
+                                            display: 'flex', alignItems: 'center', gap: '3px' }}>
                                             @{u.username}
+                                            {u.isVerified && <VerifiedBadge size={11} />}
                                         </p>
                                         {u.fullName && (
                                             <p style={{ margin: 0,
