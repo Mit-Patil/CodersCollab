@@ -41,8 +41,10 @@ public interface NotificationRepository
     boolean existsByRecipientAndActorAndType(
             User recipient, User actor, String type);
     
+    @Modifying
+    @Transactional
     void deleteByAnnouncementId(Long announcementId);
-    
+
     List<Notification> findByAnnouncementId(Long announcementId);
     void deleteByTypeAndMessage(String type, String message);
     

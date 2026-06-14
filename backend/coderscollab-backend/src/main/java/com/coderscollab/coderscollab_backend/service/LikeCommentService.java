@@ -159,6 +159,7 @@ public class LikeCommentService {
                     .findByUserId(post.getUser().getId())
                     .orElse(new UserProfile());
                 r.setPostProfilePictureUrl(postAuthorProfile.getProfilePictureUrl());
+                r.setPostIsVerified(Boolean.TRUE.equals(postAuthorProfile.getIsVerified()));
                 return r;
             })
             .collect(Collectors.toList());
@@ -248,6 +249,7 @@ public class LikeCommentService {
                 .username(user.getUsername())
                 .fullName(profile.getFullName())
                 .profilePictureUrl(profile.getProfilePictureUrl())
+                .isVerified(Boolean.TRUE.equals(profile.getIsVerified()))
                 .parentId(comment.getParent() != null
                         ? comment.getParent().getId() : null)
                 .liked(liked)

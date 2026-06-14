@@ -33,5 +33,5 @@ public class NotificationResponse {
     private Long postId;
     private String postPreview; 
     private Long announcementId;
-
+    private boolean actorIsVerified;    
 }

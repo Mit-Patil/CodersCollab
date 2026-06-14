@@ -6,6 +6,7 @@ import * as M from '../../styles/mixins';
 import ConfirmModal from '../common/ConfirmModal';
 import Portal from '../../utils/Portal';
 import ReportModal from './ReportModal';
+import VerifiedBadge from './VerifiedBadge';
 
 const BASE = 'http://localhost:8080';
 
@@ -93,20 +94,25 @@ const CommentItem = ({ comment, postId, onDelete, onReplyAdded, onReplyDeleted, 
                         <div style={{ display: 'flex',
                             alignItems: 'center',
                             gap: '6px', flexWrap: 'wrap' }}>
-                            <p onClick={() => window.location.href =
-                                `/user/${comment.username}`}
-                                style={{ fontSize: '12px',
-                                    fontWeight: '600', margin: 0,
-                                    color: 'var(--text-primary)',
-                                    cursor: 'pointer' }}>
-                                @{comment.username}
-                            </p>
-                            {comment.fullName && (
-                                <span style={{ fontSize: '12px',
-                                    color: 'var(--text-muted)' }}>
-                                    {comment.fullName}
-                                </span>
-                            )}
+                            <div style={{ display: 'flex', alignItems: 'center',
+                                gap: '4px', flexWrap: 'wrap' }}>
+                                <p onClick={() => window.location.href =
+                                    `/user/${comment.username}`}
+                                    style={{ fontSize: '12px',
+                                        fontWeight: '600', margin: 0,
+                                        color: 'var(--text-primary)',
+                                        cursor: 'pointer',
+                                        display: 'flex', alignItems: 'center', gap: '3px' }}>
+                                    @{comment.username}
+                                    {comment.isVerified && <VerifiedBadge size={11} />}
+                                </p>
+                                {comment.fullName && (
+                                    <span style={{ fontSize: '12px',
+                                        color: 'var(--text-muted)' }}>
+                                        {comment.fullName}
+                                    </span>
+                                )}
+                            </div>
                             <span style={{ fontSize: '11px',
                                 color: 'var(--text-faint)' }}>
                                 · {timeAgo(comment.createdAt)}

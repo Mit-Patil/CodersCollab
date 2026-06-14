@@ -203,6 +203,8 @@ public class NotificationService {
                 ? n.getActor().getUsername() : "System")
             .actorFullName(fullName)
             .actorProfilePicture(pic)
+            .actorIsVerified(actorProfile.getIsVerified() != null
+                && actorProfile.getIsVerified())
             .postId(n.getPost() != null ? n.getPost().getId() : null)
             .postPreview(n.getPost() != null
                 ? n.getPost().getContent().substring(0,

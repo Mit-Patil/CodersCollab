@@ -6,6 +6,7 @@ import * as M from '../../styles/mixins';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import ConfirmModal from '../common/ConfirmModal';
+import VerifiedBadge from '../common/VerifiedBadge';
 
 
 const BASE = 'http://localhost:8080';
@@ -26,6 +27,12 @@ const NOTIF_ICON = {
     MENTION:      '📢',
     ANNOUNCEMENT: '📢',
     ADMIN_ACTION: '⚠️',
+};
+
+const stripCaption = (content) => {
+    if (!content) return content;
+    const match = content.match(/^%%CAPTION%%([\s\S]*?)%%ENDCAPTION%%/);
+    return match ? match[1] : content;
 };
 
 const NotificationsPage = () => {
@@ -171,10 +178,10 @@ const NotificationsPage = () => {
         r.username?.toLowerCase().includes(search.toLowerCase()) ||
         r.fullName?.toLowerCase().includes(search.toLowerCase()));
 
-    const TABS = [
-        { key: 'activity', label: 'Activity',        count: unread },
-        { key: 'requests', label: 'Follow Requests', count: requests.length },
-    ];
+const TABS = [
+    { key: 'activity', label: 'Activity', count: unread },
+    ...(user?.isPrivate ? [{ key: 'requests', label: 'Follow Requests', count: requests.length }] : []),
+];
 
     return (
         <div style={{ maxWidth: '680px', margin: '0 auto',
@@ -296,12 +303,14 @@ const NotificationsPage = () => {
 
                                     {/* Text */}
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <p style={{ margin: 0,
-                                            fontSize: '14px',
+                                        <p style={{ margin: 0, fontSize: '14px',
                                             color: 'var(--text-primary)',
                                             lineHeight: '1.4' }}>
-                                            <span style={{ fontWeight: '600' }}>
+                                            <span style={{ fontWeight: '600',
+                                                display: 'inline-flex', alignItems: 'center',
+                                                gap: '3px', verticalAlign: 'middle' }}>
                                                 @{n.actorUsername}
+                                                {n.actorIsVerified && <VerifiedBadge size={12} />}
                                             </span>
                                             {' '}{n.message}
                                         </p>
@@ -312,7 +321,7 @@ const NotificationsPage = () => {
                                                 overflow: 'hidden',
                                                 textOverflow: 'ellipsis',
                                                 whiteSpace: 'nowrap' }}>
-                                                "{n.postPreview}"
+                                                "{stripCaption(n.postPreview)}"
                                             </p>
                                         )}
                                         <p style={{ margin: '3px 0 0',

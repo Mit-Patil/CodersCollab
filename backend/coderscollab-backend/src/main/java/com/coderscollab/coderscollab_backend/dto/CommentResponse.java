@@ -29,7 +29,8 @@ public class CommentResponse {
     private boolean liked;
     private long likeCount;
     private List<CommentResponse> replies;
-    
+    @com.fasterxml.jackson.annotation.JsonProperty("isVerified")
+    private boolean isVerified;
     
     private Long postId;
     private String postContent;
@@ -38,5 +39,7 @@ public class CommentResponse {
     private String postLanguage;
     private java.time.LocalDateTime postCreatedAt;
     private String postProfilePictureUrl;
+    @com.fasterxml.jackson.annotation.JsonProperty("postIsVerified")
+    private Boolean postIsVerified;
 
 }
