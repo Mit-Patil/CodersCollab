@@ -111,7 +111,7 @@ const PopularPostCard = ({ id, content, likes, rank }) => {
                     WebkitLineClamp: 5,
                     WebkitBoxOrient: 'vertical',
                     textAlign: isCode ? 'left' : 'center' }}>
-                    {content || '📷 Media post'}
+                    {stripCaption(content) || '📷 Media post'}
                 </p>
             </div>
 
@@ -422,7 +422,7 @@ const DashboardTab = ({ token }) => {
                                             fontWeight: '500',
                                             color: 'var(--text-primary)', overflow: 'hidden',
                                             textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                            {content || '📷 Media post'}
+                                            {stripCaption(content) || '📷 Media post'}
                                         </p>
                                         <p style={{ margin: 0, fontSize: '11px',
                                             color: 'var(--text-faint)' }}>
@@ -477,7 +477,7 @@ const DashboardTab = ({ token }) => {
                         ⚡ Most Active Users
                     </p>
                     {(stats?.activeUsers || []).map(
-                            ([id, username, count], i) => (
+                        ([id, username, count, profilePictureUrl, isVerified], i) => (
                         <div key={id} style={{
                             display: 'flex', alignItems: 'center',
                             gap: '10px', padding: '8px 10px',
@@ -486,38 +486,47 @@ const DashboardTab = ({ token }) => {
                             background: 'var(--hover-bg)',
                             cursor: 'pointer',
                             transition: 'background 0.15s' }}
-                            onClick={() =>
-                                window.location.href = `/user/${username}`}
-                            onMouseOver={e =>
-                                e.currentTarget.style.background =
-                                'var(--input-bg)'}
-                            onMouseOut={e =>
-                                e.currentTarget.style.background =
-                                'var(--hover-bg)'}>
+                            onClick={() => window.location.href = `/user/${username}`}
+                            onMouseOver={e => e.currentTarget.style.background = 'var(--input-bg)'}
+                            onMouseOut={e => e.currentTarget.style.background = 'var(--hover-bg)'}>
+
+                            {/* Rank badge */}
                             <div style={{
-                                width: '26px', height: '26px',
-                                borderRadius: '50%',
-                                background: i === 0 ? '#f59e0b22'
-                                    : i === 1 ? '#9ca3af22'
-                                    : i === 2 ? '#cd7f3222'
-                                    : 'var(--border)',
-                                display: 'flex', alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: '12px', fontWeight: '700',
-                                color: i === 0 ? '#f59e0b'
-                                    : i === 1 ? '#9ca3af'
-                                    : i === 2 ? '#cd7f32'
-                                    : 'var(--text-faint)',
-                                flexShrink: 0 }}>
-                                {i + 1}
+                                width: '22px', height: '22px', borderRadius: '50%',
+                                background: i === 0 ? '#f59e0b22' : i === 1 ? '#9ca3af22'
+                                    : i === 2 ? '#cd7f3222' : 'var(--border)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                fontSize: '11px', fontWeight: '700', flexShrink: 0,
+                                color: i === 0 ? '#f59e0b' : i === 1 ? '#9ca3af'
+                                    : i === 2 ? '#cd7f32' : 'var(--text-faint)' }}>
+                                {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
                             </div>
-                            <p style={{ flex: 1, margin: 0,
-                                fontSize: '13px', fontWeight: '600',
-                                color: 'var(--text-primary)' }}>
-                                @{username}
-                            </p>
-                            <span style={{ fontSize: '11px',
-                                color: 'var(--primary)',
+
+                            {/* Avatar */}
+                            <div style={{
+                                width: '36px', height: '36px', borderRadius: '50%',
+                                background: 'var(--primary)', display: 'flex',
+                                alignItems: 'center', justifyContent: 'center',
+                                fontSize: '14px', fontWeight: '700', color: '#fff',
+                                overflow: 'hidden', flexShrink: 0 }}>
+                                {profilePictureUrl ? (
+                                    <img src={`${BASE}${profilePictureUrl}`}
+                                        alt={username}
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                ) : username?.[0]?.toUpperCase()}
+                            </div>
+
+                            {/* Name + verified */}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <p style={{ margin: 0, fontSize: '13px', fontWeight: '600',
+                                    color: 'var(--text-primary)', display: 'flex',
+                                    alignItems: 'center', gap: '4px' }}>
+                                    @{username}
+                                    {isVerified && <VerifiedBadge size={13} />}
+                                </p>
+                            </div>
+
+                            <span style={{ fontSize: '11px', color: 'var(--primary)',
                                 fontWeight: '600', flexShrink: 0 }}>
                                 {count} posts
                             </span>
@@ -1086,10 +1095,11 @@ const PostsTab = ({ token }) => {
                                     marginBottom: '4px',
                                     flexWrap: 'wrap' }}>
                                     <span style={{
-                                        fontSize: '12px',
-                                        fontWeight: '600',
-                                        color: 'var(--primary)' }}>
+                                        fontSize: '12px', fontWeight: '600',
+                                        color: 'var(--primary)',
+                                        display: 'flex', alignItems: 'center', gap: '4px' }}>
                                         @{p.username}
+                                        {p.isVerified && <VerifiedBadge size={12} />}
                                     </span>
                                     <span style={{
                                         fontSize: '10px',
@@ -1334,8 +1344,10 @@ const CommentsTab = ({ token }) => {
                                     <div style={{ minWidth: 0 }}>
                                         <p style={{ margin: 0, fontSize: '12px', fontWeight: '600',
                                             color: 'var(--text-primary)', overflow: 'hidden',
-                                            textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                            display: 'flex', alignItems: 'center', gap: '3px' }}>
                                             @{c.postUsername || 'Unknown'}
+                                            {c.postIsVerified && <VerifiedBadge size={11} />}
                                         </p>
                                         <div style={{ display: 'flex', gap: '4px',
                                             alignItems: 'center', marginTop: '2px', flexWrap: 'wrap' }}>
@@ -1380,8 +1392,10 @@ const CommentsTab = ({ token }) => {
                                         justifyContent: 'space-between',
                                         alignItems: 'center', marginBottom: '6px' }}>
                                         <span style={{ fontSize: '11px', fontWeight: '600',
-                                            color: 'var(--primary)' }}>
+                                            color: 'var(--primary)',
+                                            display: 'flex', alignItems: 'center', gap: '3px' }}>
                                             @{c.username}
+                                            {c.commentIsVerified && <VerifiedBadge size={11} />}
                                         </span>
                                         <span style={{ fontSize: '10px',
                                             color: 'var(--text-faint)' }}>
