@@ -58,6 +58,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
     const [appealSending, setAppealSending] = useState(false);
     const [appealSent, setAppealSent] = useState(false);
     const [bannedUserId, setBannedUserId] = useState(null);
+    const [appealAlreadyPending, setAppealAlreadyPending] = useState(false);
 
     const [loginForm, setLoginForm] = useState({
         email: '', password: '' });
@@ -79,6 +80,25 @@ const AuthPage = ({ initialTab = 'login' }) => {
             }, 500);
             return () => clearTimeout(t);
         }, [registerForm.username]);
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const banned = params.get('banned');
+        if (!banned) return;
+
+        window.history.replaceState({}, '', window.location.pathname);
+
+        const userId = params.get('userid');
+        if (banned === 'permanent') {
+            setBanInfo({ type: 'permanent', until: null,
+                reason: params.get('reason') });
+        } else {
+            setBanInfo({ type: 'temporary',
+                until: params.get('until'),
+                reason: params.get('reason') });
+        }
+        setBannedUserId(userId ? parseInt(userId) : null);
+    }, []);
 
     const validateLogin = () => {
         const e = {};
@@ -803,20 +823,25 @@ const AuthPage = ({ initialTab = 'login' }) => {
                     {appealSent ? (
                         <div style={{ textAlign: 'center', padding: '1rem' }}>
                             <div style={{ fontSize: '48px',
-                                marginBottom: '12px' }}>✅</div>
+                                marginBottom: '12px' }}>
+                                {appealAlreadyPending ? '⏳' : '✅'}
+                            </div>
                             <p style={{ fontSize: '16px', fontWeight: '700',
                                 color: 'var(--text-primary)', margin: '0 0 8px' }}>
-                                Appeal Submitted
+                                {appealAlreadyPending ? 'Appeal Already Pending' : 'Appeal Submitted'}
                             </p>
                             <p style={{ fontSize: '13px',
                                 color: 'var(--text-muted)', margin: '0 0 20px' }}>
-                                Our team will review your appeal shortly.
+                                {appealAlreadyPending
+                                    ? 'You already have an appeal under review. We\'ll notify you once it\'s been processed.'
+                                    : 'Our team will review your appeal shortly.'}
                             </p>
                             <button
                                 onClick={() => {
                                     setShowBanAppeal(false);
                                     setAppealSent(false);
                                     setAppealText('');
+                                    setAppealAlreadyPending(false);
                                 }}
                                 className="btn-primary btn-full"
                                 style={{ fontSize: '14px', padding: '12px' }}>
@@ -862,24 +887,27 @@ const AuthPage = ({ initialTab = 'login' }) => {
                                         if (!appealText.trim()) return;
                                         setAppealSending(true);
                                         try {
-                                            // Submit as a report against the ban (reportedUserId = own)
-                                            await fetch(
-                                                'http://localhost:8080/api/reports/appeal',
-                                                {
-                                                    method: 'POST',
-                                                    headers: {
-                                                        'Content-Type': 'application/json'
-                                                    },
-                                                    body: JSON.stringify({
-                                                        email: loginForm.email,
-                                                        description: appealText
-                                                    })
-                                                });
-                                            setAppealSent(true);
+                                        const res = await fetch(
+                                            'http://localhost:8080/api/reports/appeal',
+                                            {
+                                                method: 'POST',
+                                                headers: {
+                                                    'Content-Type': 'application/json'
+                                                },
+                                                body: JSON.stringify({
+                                                    email: loginForm.email || null,
+                                                    userId: bannedUserId,
+                                                    description: appealText
+                                                })
+                                            });
+                                        const data = await res.json();
+                                        if (data.alreadyPending) {
+                                            setAppealAlreadyPending(true);
+                                        }
+                                        setAppealSent(true);
                                         } catch (e) {
-                                            // Still show success — don't block user
                                             setAppealSent(true);
-                                        } finally {
+                                        }finally {
                                             setAppealSending(false);
                                         }
                                     }}

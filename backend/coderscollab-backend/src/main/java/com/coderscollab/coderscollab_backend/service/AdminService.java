@@ -331,6 +331,12 @@ public class AdminService {
                 m.put("createdAt", p.getCreatedAt());
                 m.put("likeCount", likeRepository.countByPostId(p.getId()));
                 m.put("commentCount", commentRepository.countByPostId(p.getId()));
+                
+                UserProfile postProfile = userProfileRepository
+                    .findByUserId(p.getUser().getId())
+                    .orElse(new UserProfile());
+                m.put("isVerified", postProfile.getIsVerified() != null
+                    && postProfile.getIsVerified());
                 return m;
             })
             .collect(Collectors.toList());
@@ -457,6 +463,13 @@ public class AdminService {
             m.put("username", c.getUser().getUsername());
             m.put("postId", c.getPost().getId());
             m.put("createdAt", c.getCreatedAt());
+            
+            UserProfile commentProfile = userProfileRepository
+                .findByUserId(c.getUser().getId())
+                .orElse(new UserProfile());
+            m.put("commentIsVerified", commentProfile.getIsVerified() != null
+                && commentProfile.getIsVerified());
+            
 
             // ADD these — same fields ActivityPage uses:
             Post post = c.getPost();
@@ -465,11 +478,12 @@ public class AdminService {
             m.put("postLanguage", post.getLanguage());
             m.put("postUsername", post.getUser().getUsername());
 
-            // Post author profile picture
             userProfileRepository.findByUserId(post.getUser().getId())
-                .ifPresent(profile ->
-                    m.put("postProfilePictureUrl",
-                        profile.getProfilePictureUrl()));
+                .ifPresent(profile -> {
+                    m.put("postProfilePictureUrl", profile.getProfilePictureUrl());
+                    m.put("postIsVerified",
+                        profile.getIsVerified() != null && profile.getIsVerified());
+                });
 
             return m;
         }).collect(Collectors.toList());
@@ -657,14 +671,14 @@ public class AdminService {
 
         Report saved = reportRepository.save(builder.build());
 
-        try {
-            List<User> admins = userRepository.findByRole("ADMIN");
-            for (User admin : admins) {
-                notifyUser(admin, reporter,
-                    "ADMIN_ACTION",
-                    "🚨 New report submitted: " + reason);
-            }
-        } catch (Exception ignored) {}
+//        try {
+//            List<User> admins = userRepository.findByRole("ADMIN");
+//            for (User admin : admins) {
+//                notifyUser(admin, reporter,
+//                    "ADMIN_ACTION",
+//                    "🚨 New report submitted: " + reason);
+//            }
+//        } catch (Exception ignored) {}
 
         // Return Map instead of entity — avoids serialization issues
         return Map.of(
@@ -811,7 +825,10 @@ public class AdminService {
     public void deleteAnnouncement(String token, Long id) {
         getAdminFromToken(token);
         announcementRepository.findById(id).ifPresent(a -> {
-            // Push WS to all users to remove from their notification UI
+            // Delete notifications from DB first
+            notificationRepository.deleteByAnnouncementId(id);
+
+            // Push WS to all users to remove from their UI
             List<User> allUsers = userRepository.findAll();
             for (User user : allUsers) {
                 messagingTemplate.convertAndSend(
@@ -933,40 +950,50 @@ public class AdminService {
         return m;
     }
     
-    public void submitBanAppeal(String email, String description) {
-        if (email == null || email.isBlank()) return;
+    public boolean submitBanAppeal(String email, Long userId, String description) {
+      User user = null;
+      if (email != null && !email.isBlank()) {
+          user = userRepository.findByEmail(email.trim()).orElse(null);
+      }
+      if (user == null && userId != null) {
+          user = userRepository.findById(userId).orElse(null);
+      }
 
-        User user = userRepository.findByEmail(email.trim())
-            .orElse(null);
+      if (user == null || !Boolean.TRUE.equals(user.getIsBanned())) {
+          return false;
+      }
 
-        if (user == null || !Boolean.TRUE.equals(user.getIsBanned())) {
-            // Silently succeed — don't expose whether email exists
-            return;
-        }
+      boolean alreadyPending = reportRepository
+          .existsByReporterIdAndReportedUserIdAndStatus(
+              user.getId(), user.getId(), "PENDING");
 
-        // Save as a PENDING report so admin sees it in Reports tab
-        Report appeal = Report.builder()
-            .reporter(user)
-            .reportedUser(user)
-            .reportedType("USER")
-            .reason("Ban Appeal")
-            .description(description != null ? description : "")
-            .status("PENDING")
-            .build();
-        reportRepository.save(appeal);
+      if (alreadyPending) {
+          return false;
+      }
 
-        // Notify admins
-        try {
-            List<User> admins = userRepository.findByRole("ADMIN");
-            for (User admin : admins) {
-                notifyUser(admin, user,
-                    "ADMIN_ACTION",
-                    "🚨 Ban Appeal from @" + user.getUsername()
-                        + ": " + (description != null
-                            ? description.substring(0,
-                                Math.min(80, description.length()))
-                            : "No description"));
-            }
-        } catch (Exception ignored) {}
-    }
+      Report appeal = Report.builder()
+          .reporter(user)
+          .reportedUser(user)
+          .reportedType("USER")
+          .reason("Ban Appeal")
+          .description(description != null ? description : "")
+          .status("PENDING")
+          .build();
+      reportRepository.save(appeal);
+
+  //    try {
+  //        List<User> admins = userRepository.findByRole("ADMIN");
+  //        for (User admin : admins) {
+  //            notifyUser(admin, user,
+  //                "ADMIN_ACTION",
+  //                "🚨 Ban Appeal from @" + user.getUsername()
+  //                    + ": " + (description != null
+  //                        ? description.substring(0,
+  //                            Math.min(80, description.length()))
+  //                        : "No description"));
+  //        }
+  //    } catch (Exception ignored) {}
+
+      return true;
+  }
 }

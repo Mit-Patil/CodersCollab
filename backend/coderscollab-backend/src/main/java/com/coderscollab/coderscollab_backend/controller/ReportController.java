@@ -51,20 +51,26 @@ public class ReportController {
         }
     }
 
-    // Appeal endpoint — no auth needed (banned users)
     @PostMapping("/appeal")
     public ResponseEntity<?> submitAppeal(
-            @RequestBody Map<String, String> body) {
+            @RequestBody Map<String, Object> body) {
         try {
-            String email = body.get("email");
-            String description = body.get("description");
-            adminService.submitBanAppeal(email, description);
-            return ResponseEntity.ok(
-                Map.of("message", "Appeal submitted successfully"));
+            String email = (String) body.get("email");
+            Long userId = body.get("userId") != null
+                ? Long.valueOf(body.get("userId").toString()) : null;
+            String description = (String) body.get("description");
+            boolean submitted = adminService.submitBanAppeal(email, userId, description);
+            if (submitted) {
+                return ResponseEntity.ok(
+                    Map.of("message", "Appeal submitted successfully", "alreadyPending", false));
+            } else {
+                return ResponseEntity.ok(
+                    Map.of("message", "You already have a pending appeal. Please wait for admin review.",
+                        "alreadyPending", true));
+            }
         } catch (RuntimeException e) {
-            // Still return 200 so banned user doesn't get confused
             return ResponseEntity.ok(
-                Map.of("message", "Appeal submitted successfully"));
+                Map.of("message", "Appeal submitted successfully", "alreadyPending", false));
         }
     }
 }
