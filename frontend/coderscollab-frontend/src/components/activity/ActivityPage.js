@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import PostCard from '../home/PostCard';
 import * as M from '../../styles/mixins';
 import ConfirmModal from '../common/ConfirmModal';
+import VerifiedBadge from '../common/VerifiedBadge';
 
 const BASE = 'http://localhost:8080';
 
@@ -181,9 +182,14 @@ const CommentRow = ({ comment, onNavigate, onDelete, deleting }) => {
                     </div>
                     <div style={{ minWidth: 0 }}>
                         <p style={{ margin: 0, fontSize: '12px', fontWeight: '600',
-                            color: 'var(--text-primary)', overflow: 'hidden',
-                            textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            @{comment.postUsername}
+                            color: 'var(--text-primary)',
+                            display: 'flex', alignItems: 'center', gap: '3px',
+                            overflow: 'hidden' }}>
+                            <span style={{ overflow: 'hidden',
+                                textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                @{comment.postUsername}
+                            </span>
+                            {comment.postIsVerified && <VerifiedBadge size={11} />}
                         </p>
                         <div style={{ display: 'flex', gap: '4px', alignItems: 'center',
                             marginTop: '2px', flexWrap: 'wrap' }}>

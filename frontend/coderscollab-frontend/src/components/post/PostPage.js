@@ -56,6 +56,21 @@ const PostPage = () => {
         } finally { setLoading(false); }
     };
 
+    useEffect(() => {
+        if (!postId) return;
+        const interval = setInterval(async () => {
+            try {
+                const fresh = await getComments(postId, token);
+                setComments(fresh);
+                setPost(p => p ? {
+                    ...p,
+                    commentsCount: fresh.reduce((t, c) =>
+                        t + 1 + (c.replies?.length || 0), 0)
+                } : p);
+            } catch (e) {}
+        }, 30000); // 30 seconds
+        return () => clearInterval(interval);
+    }, [postId, token]);
 
     const handleAddComment = async () => {
         if (!commentText.trim() || commentLoading) return;

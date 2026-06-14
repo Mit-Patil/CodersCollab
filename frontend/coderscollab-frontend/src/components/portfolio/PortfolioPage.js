@@ -1,5 +1,3 @@
-// FILE: src/components/portfolio/PortfolioPage.jsx
-
 import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -12,6 +10,7 @@ import { getMyGroups } from '../../api/groupApi';
 import Portal from '../../utils/Portal';
 import * as M from '../../styles/mixins';
 import ConfirmModal from '../common/ConfirmModal';
+import VerifiedBadge from '../common/VerifiedBadge';
 
 const BASE = 'http://localhost:8080';
 
@@ -334,11 +333,12 @@ const SharePortfolioModal = ({ project, username, onClose, inline=false }) => {
     const q = search.toLowerCase();
     const convItems = conversations
         .filter(c => !q || c.otherUsername?.toLowerCase().includes(q) || c.otherFullName?.toLowerCase().includes(q))
-        .map(c => ({ type:'conv', id:c.id,
-            name: c.otherFullName||`@${c.otherUsername}`,
-            sub: `@${c.otherUsername}`,
-            avatar: c.otherProfilePicture ? `${BASE}${c.otherProfilePicture}` : null,
-            time: new Date(c.lastMessageTime||0) }));
+    .map(c => ({ type:'conv', id:c.id,
+        name: c.otherFullName||`@${c.otherUsername}`,
+        sub: `@${c.otherUsername}`,
+        avatar: c.otherProfilePicture ? `${BASE}${c.otherProfilePicture}` : null,
+        time: new Date(c.lastMessageTime||0),
+        isVerified: c.otherIsVerified || false }));
 
         const groupItems = groups
             .filter(g => !q || g.name?.toLowerCase().includes(q))
@@ -421,8 +421,12 @@ const SharePortfolioModal = ({ project, username, onClose, inline=false }) => {
                             <div style={{flex:1,minWidth:0}}>
                                 <p style={{fontSize:'14px',fontWeight:'600',margin:0,
                                     color:'var(--text-primary,#e6edf3)',overflow:'hidden',
-                                    textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                                    {item.name}
+                                    textOverflow:'ellipsis',whiteSpace:'nowrap',
+                                    display:'flex',alignItems:'center',gap:'4px'}}>
+                                    <span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
+                                        {item.name}
+                                    </span>
+                                    {item.isVerified && <VerifiedBadge size={13} />}
                                 </p>
                                <p style={{fontSize:'11px',
                                     color: item.adminsOnly

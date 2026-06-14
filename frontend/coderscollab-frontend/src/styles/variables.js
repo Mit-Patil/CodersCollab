@@ -56,62 +56,55 @@ export const darkTheme = {
     heroGradient: 'linear-gradient(90deg, #4a9eff, #a78bfa)',
 };
 
+
 export const lightTheme = {
-    // Backgrounds
-    pageBg: '#f0f2f5',
+    pageBg: '#f4f2ee',
     cardBg: '#ffffff',
     cardBgSolid: '#ffffff',
-    inputBg: '#f0f2f5',
-    hoverBg: '#f8f9fa',
-    navBg: '#1E3A5F',
+    inputBg: '#eef3f8',
+    hoverBg: '#f3f2ef',
+    navBg: '#ffffff',
     sidebarBg: '#ffffff',
     modalBg: '#ffffff',
     codeBg: '#1e1e1e',
 
-    // Borders
-    border: '#e4e6eb',
-    borderLight: '#f0f2f5',
-    borderFocus: '#2E75B6',
+    border: '#e4e2dd',
+    borderLight: '#ececea',
+    borderFocus: '#0a66c2',
 
-    // Text
-    textPrimary: '#1E3A5F',
-    textSecondary: '#555555',
-    textMuted: '#888888',
-    textFaint: '#aaaaaa',
+    textPrimary: '#000000',
+    textSecondary: '#444444',
+    textMuted: '#767676',
+    textFaint: '#b0b0b0',
 
-    // Brand
-    primary: '#1E3A5F',
-    primaryDark: '#1E3A5F',
-    primaryBg: '#EBF3FB',
-    primaryBorder: '#2E75B6',
+    primary: '#0a66c2',
+    primaryDark: '#084d94',
+    primaryBg: '#e8f3ff',
+    primaryBorder: '#aed1f7',
 
-    // Status
-    success: '#27ae60',
-    successBg: '#d4edda',
-    successText: '#1B5E35',
-    danger: '#e74c3c',
-    dangerBg: '#fee',
-    dangerText: '#8B0000',
-    warning: '#f39c12',
-    warningBg: '#fff3cd',
+    success: '#057642',
+    successBg: '#e9f7ef',
+    successText: '#057642',
+    danger: '#cc1016',
+    dangerBg: '#fdedee',
+    dangerText: '#cc1016',
+    warning: '#915907',
+    warningBg: '#fff8dc',
 
-    // Post type badges
     codeBadgeBg: '#1e1e2e',
     codeBadgeText: '#89b4fa',
-    imageBadgeBg: '#e8f5e9',
-    imageBadgeText: '#2e7d32',
-    textBadgeBg: '#e3f2fd',
-    textBadgeText: '#1565c0',
+    imageBadgeBg: '#e9f7ef',
+    imageBadgeText: '#057642',
+    textBadgeBg: '#e8f3ff',
+    textBadgeText: '#0a66c2',
 
-    // Message bubbles
-    msgOwnBg: '#1E3A5F',
+    msgOwnBg: '#0a66c2',
     msgOwnText: '#ffffff',
-    msgOtherBg: '#f0f2f5',
-    msgOtherText: '#333333',
+    msgOtherBg: '#eef3f8',
+    msgOtherText: '#000000',
 
-    // Gradients
-    btnGradient: 'linear-gradient(135deg, #1E3A5F, #2E75B6)',
-    heroGradient: 'linear-gradient(90deg, #2E75B6, #1E3A5F)',
+    btnGradient: 'linear-gradient(135deg, #0a66c2, #2e8eea)',
+    heroGradient: 'linear-gradient(90deg, #0a66c2, #2e8eea)',
 };
 
 export const radius = {

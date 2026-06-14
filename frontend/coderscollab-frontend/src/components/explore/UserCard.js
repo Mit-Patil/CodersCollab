@@ -22,8 +22,8 @@ const UserCard = ({ user, counts, followLoading, onFollow }) => {
             flexDirection: 'column',
             alignItems: 'center',
             padding: '1.25rem 1rem',
-            minHeight: '280px',     // consistent card height
-            gap: '0',               // remove gap, use margin instead
+            minHeight: '280px',  
+            gap: '0',              
         }}>
 
             {/* Avatar */}

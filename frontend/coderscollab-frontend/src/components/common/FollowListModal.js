@@ -4,6 +4,7 @@ import { followUser, unfollowUser,
     getFollowers, getFollowing } from '../../api/followerApi';
 import * as M from '../../styles/mixins';
 import ConfirmModal from './ConfirmModal';
+import VerifiedBadge from './VerifiedBadge';
 
 
 const BASE = 'http://localhost:8080';
@@ -171,10 +172,14 @@ const FollowListModal = ({ type, userId, onClose, onCountChange }) => {
                                         <p style={{ margin: 0,
                                             fontSize: '14px', fontWeight: '600',
                                             color: 'var(--text-primary)',
-                                            overflow: 'hidden',
-                                            textOverflow: 'ellipsis',
-                                            whiteSpace: 'nowrap' }}>
-                                            @{u.username}
+                                            display: 'flex', alignItems: 'center',
+                                            gap: '4px', overflow: 'hidden' }}>
+                                            <span style={{ overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                whiteSpace: 'nowrap' }}>
+                                                @{u.username}
+                                            </span>
+                                            {u.isVerified && <VerifiedBadge size={13} />}
                                         </p>
                                         {u.fullName && (
                                             <p style={{ margin: '2px 0 0',
