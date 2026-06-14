@@ -32,6 +32,7 @@ public class OAuth2UserService extends DefaultOAuth2UserService {
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
 
     @Override
     @Transactional
@@ -52,7 +53,6 @@ public class OAuth2UserService extends DefaultOAuth2UserService {
                 .orElse(null));
 
         if (user == null) {
-            // New OAuth user — create with temp username, usernameSet=false
             String tempUsername = generateTempUsername(email, provider);
             user = User.builder()
                 .email(email)
@@ -74,7 +74,13 @@ public class OAuth2UserService extends DefaultOAuth2UserService {
                 .availableForCollab(true)
                 .build();
             userProfileRepository.save(profile);
-        } else if (user.getOauthProvider() == null) {
+
+            if (!email.endsWith("@github.oauth")) {
+                try {
+                    emailService.sendWelcomeEmail(email, tempUsername);
+                } catch (Exception ignored) { }
+            }
+        }else if (user.getOauthProvider() == null) {
             // Existing email/password user linking OAuth
             user.setOauthProvider(provider);
             user.setOauthId(oauthId);

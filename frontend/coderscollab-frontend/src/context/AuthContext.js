@@ -27,7 +27,6 @@ export const AuthProvider = ({ children }) => {
 
         localStorage.setItem('cc_token', oauthToken);
 
-        // Fetch profile with the OAuth token
         fetch('http://localhost:8080/api/profile', {
             headers: { Authorization: `Bearer ${oauthToken}` }
         })
@@ -37,8 +36,8 @@ export const AuthProvider = ({ children }) => {
                 id: profile.id,
                 username: profile.username,
                 email: profile.email,
+                role: profile.role || 'USER',
             };
-            // FIX: use cc_token and cc_user — same keys the rest of the app uses
             localStorage.setItem('cc_token', oauthToken);
             localStorage.setItem('cc_user', JSON.stringify(userData));
             setToken(oauthToken);
@@ -49,39 +48,35 @@ export const AuthProvider = ({ children }) => {
 
     useEffect(() => {
         if (!token || !user) return;
-        // Run if id OR role is missing
         if (user.id && user.role) return;
 
-        const fetchUserData = async () => {
-            try {
-                const res = await axios.get(
-                    'http://localhost:8080/api/profile/me',
-                    { headers: { Authorization: `Bearer ${token}` } }
-                );
-                const id   = res.data?.id || res.data?.userId;
-                const role = res.data?.role;
-                if (id || role) {
-                    const patched = {
-                        ...user,
-                        ...(id   ? { id }   : {}),
-                        ...(role ? { role } : {}),
-                    };
-                    setUser(patched);
-                    localStorage.setItem('cc_user',
-                        JSON.stringify(patched));
-                }
-            } catch (e) {
-                console.warn('[Auth] Could not patch user data:', e);
+        fetch('http://localhost:8080/api/profile', {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+        .then(r => r.json())
+        .then(profile => {
+            if (profile.role) {
+                const patched = { ...user, id: profile.id, role: profile.role };
+                setUser(patched);
+                localStorage.setItem('cc_user', JSON.stringify(patched));
             }
-        };
-        fetchUserData();
-    }, [token]);
+        })
+        .catch(e => console.warn('[Auth] Could not patch role:', e));
+    }, [token, user?.id]);
 
     const login = (userData, jwtToken) => {
         setUser(userData);
         setToken(jwtToken);
         localStorage.setItem('cc_user', JSON.stringify(userData));
         localStorage.setItem('cc_token', jwtToken);
+    };
+
+    const updateUser = (updatedFields) => {
+    setUser(prev => {
+            const newUser = { ...prev, ...updatedFields };
+            localStorage.setItem('cc_user', JSON.stringify(newUser));
+            return newUser;
+        });
     };
 
     const logout = async () => {
@@ -102,9 +97,9 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, token, login, logout }}>
-            {children}
-        </AuthContext.Provider>
+    <AuthContext.Provider value={{ user, token, login, logout, updateUser }}>
+        {children}
+    </AuthContext.Provider>
     );
 };
 

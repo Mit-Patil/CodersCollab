@@ -25,6 +25,7 @@ public class UserProfileResponse {
     private Long id;
     private String username;
     private String email;
+    private String role;
     private String fullName;
     private String bio;
     private String profilePictureUrl;
@@ -37,7 +38,8 @@ public class UserProfileResponse {
     private Integer yearsOfExperience;
     private Boolean availableForCollab;
     private Boolean isPrivate;
-    private Boolean isVerified;
+    @com.fasterxml.jackson.annotation.JsonProperty("isVerified")
+    private boolean isVerified;
     private String oauthProvider;
 
 }

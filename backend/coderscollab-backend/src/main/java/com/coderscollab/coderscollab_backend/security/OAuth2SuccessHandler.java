@@ -52,12 +52,37 @@ public class OAuth2SuccessHandler
         }
 
         User user = userOpt.get();
+        if (Boolean.TRUE.equals(user.getIsBanned())) {
+            if (user.getBannedUntil() == null) {
+                String redirectUrl = "http://localhost:3000/login"
+                    + "?banned=permanent"
+                    + "&reason=" + java.net.URLEncoder.encode(
+                        user.getBanReason() != null ? user.getBanReason() : "",
+                        "UTF-8")
+                    + "&userid=" + user.getId();
+                getRedirectStrategy().sendRedirect(request, response, redirectUrl);
+                return;
+            } else if (user.getBannedUntil().isAfter(java.time.LocalDateTime.now())) {
+                String redirectUrl = "http://localhost:3000/login"
+                    + "?banned=temporary"
+                    + "&until=" + user.getBannedUntil().toString()
+                    + "&reason=" + java.net.URLEncoder.encode(
+                        user.getBanReason() != null ? user.getBanReason() : "",
+                        "UTF-8")
+                    + "&userid=" + user.getId();
+                getRedirectStrategy().sendRedirect(request, response, redirectUrl);
+                return;
+            } else {
+                user.setIsBanned(false);
+                user.setBanReason(null);
+                user.setBannedUntil(null);
+                userRepository.save(user);
+            }
+        }
         String token = jwtUtil.generateToken(user.getEmail());
-
         String redirectUrl = Boolean.FALSE.equals(user.getUsernameSet())
             ? "http://localhost:3000/complete-profile?token=" + token
             : "http://localhost:3000/home?token=" + token;
-
         getRedirectStrategy().sendRedirect(request, response, redirectUrl);
     }
 }

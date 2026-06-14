@@ -84,7 +84,11 @@ public class UserProfileService {
                                              MultipartFile file) throws IOException {
         User user = getUserFromToken(token);
 
-        String fileName = UUID.randomUUID() + "_" + file.getOriginalFilename();
+        String originalName = file.getOriginalFilename();
+        String cleanName = originalName != null
+            ? originalName.replaceAll("[^a-zA-Z0-9._-]", "_")
+            : "image";
+        String fileName = UUID.randomUUID() + "_" + cleanName;
         Path uploadPath = Paths.get(UPLOAD_DIR);
 
         if (!Files.exists(uploadPath)) {
@@ -169,6 +173,7 @@ public List<UserProfileResponse> exploreUsers(String token, String search,
                     .username(u.getUsername())
                     .fullName(p.getFullName())
                     .profilePictureUrl(p.getProfilePictureUrl())
+                    .isVerified(Boolean.TRUE.equals(p.getIsVerified()))
                     .build();
             })
             .collect(Collectors.toList());
@@ -221,6 +226,7 @@ public UserProfileResponse getUserProfile(String token,
                 .id(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
+                .role(user.getRole())
                 .fullName(profile.getFullName())
                 .bio(profile.getBio())
                 .profilePictureUrl(profile.getProfilePictureUrl())
