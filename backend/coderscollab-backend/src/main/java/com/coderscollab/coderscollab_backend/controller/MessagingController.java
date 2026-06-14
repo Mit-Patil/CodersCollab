@@ -107,8 +107,9 @@ public class MessagingController {
             @PathVariable Long convId,
             @RequestBody Map<String, Object> body) {
         try {
-            return ResponseEntity.ok(
-                messagingService.sharePortfolio(token, convId, body));
+            MessageResponse m = messagingService.sharePortfolio(token, convId, body);
+            broadcastNew(token, convId, m); // ← this is what was missing
+            return ResponseEntity.ok(m);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()
                 .body(Map.of("message", e.getMessage()));
@@ -135,10 +136,10 @@ public class MessagingController {
             @RequestParam(defaultValue = "false") boolean forEveryone) {
         Long convId = messagingService.getConversationIdOfMessage(messageId);
         messagingService.deleteMessage(token, messageId, forEveryone);
-        if (convId != null) {
+        if (convId != null && forEveryone) {
             MessageResponse ev = MessageResponse.builder()
                 .id(messageId).conversationId(convId)
-                .eventType("DELETE").deletedForEveryone(forEveryone).build();
+                .eventType("DELETE").deletedForEveryone(true).build();
             broadcastBoth(token, convId, ev);
         }
         return ResponseEntity.ok().build();
