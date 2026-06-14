@@ -37,17 +37,19 @@ public class EmailService {
     public void sendWelcomeEmail(String toEmail, String username) {
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setTo(toEmail);
-        msg.setSubject("Welcome to CodersCollab! 🚀");
+        msg.setSubject("Welcome to CodersCollab");
         msg.setText(
-            "Hey @" + username + ",\n\n" +
-            "Welcome to CodersCollab! You're now part of a community of developers.\n\n" +
-            "Here's what you can do:\n" +
-            "  • Share code posts and get feedback\n" +
-            "  • Find developers to collaborate with\n" +
-            "  • Build your portfolio\n" +
-            "  • Connect via messaging\n\n" +
-                    
-            "— The CodersCollab Team"
+            "Hi @" + username + ",\n\n" +
+            "Thank you for joining CodersCollab — a community built for developers " +
+            "to share work, collaborate, and grow together.\n\n" +
+            "Here's a quick look at what you can do:\n\n" +
+            "  • Share code snippets, projects, and ideas with the community\n" +
+            "  • Discover and connect with developers working on similar stacks\n" +
+            "  • Build out your developer profile and portfolio\n" +
+            "  • Message other members directly to collaborate\n\n" +
+            "If you have any questions or feedback, feel free to reach out — we're glad to have you here.\n\n" +
+            "Best regards,\n" +
+            "The CodersCollab Team"
         );
         mailSender.send(msg);
     }

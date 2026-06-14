@@ -24,7 +24,7 @@ const FIELDS = [
 ];
 
 const Profile = () => {
-    const { token } = useAuth();
+    const { token, updateUser } = useAuth();
     const [profile, setProfile] = useState(null);
     const [editing, setEditing] = useState(false);
     const [activeTab, setActiveTab] = useState('profile');
@@ -123,6 +123,7 @@ const Profile = () => {
             setAccountForm(p => ({ ...p, newUsername: '' }));
             // Update profile display
             setProfile(p => ({ ...p, username: data.username }));
+            updateUser({ username: data.username });
             setTimeout(() => setAccountMsg(''), 3000);
         } catch { setAccountError('Failed to update username'); }
         finally { setAccountSaving(false); }
@@ -178,6 +179,11 @@ const Profile = () => {
             setProfile(data);
             setEditing(false);
             setMessage('Profile updated!');
+            updateUser({
+                profilePictureUrl: data.profilePictureUrl,
+                isVerified: data.isVerified,
+                fullName: data.fullName
+            });
             setTimeout(() => setMessage(''), 3000);
         } catch (e) {
             setMessage('Failed to update profile');
@@ -191,6 +197,7 @@ const Profile = () => {
             const data = await uploadProfilePicture(token, file);
             setProfile(data);
             setMessage('Picture updated!');
+            updateUser({ profilePictureUrl: data.profilePictureUrl });
             setTimeout(() => setMessage(''), 3000);
         } catch (e) { setMessage('Upload failed'); }
     };
@@ -422,7 +429,9 @@ const Profile = () => {
                                 </h2>
                                 <p style={{ color: 'var(--text-muted)',
                                     fontSize: '13px', margin: '0 0 10px' }}>
-                                    {profile?.email}
+                                    {profile?.email?.endsWith('@github.oauth')
+                                        ? `Signed in via GitHub`
+                                        : profile?.email}
                                 </p>
                                 <div style={{ display: 'flex',
                                     gap: '16px', marginBottom: '10px' }}>

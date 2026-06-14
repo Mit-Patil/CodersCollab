@@ -60,10 +60,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
         nativeQuery = true)
     List<Object[]> getDailySignups(@Param("after") LocalDateTime after);
 
-    @Query(value = "SELECT u.id, u.username, COUNT(p.id) as postCount " +
-        "FROM users u JOIN posts p ON p.user_id = u.id " +
-        "GROUP BY u.id, u.username " +
-        "ORDER BY postCount DESC LIMIT :limit",
+    @Query(value = "SELECT u.id, u.username, COUNT(p.id) as post_count, " +
+        "up.profile_picture_url, up.is_verified " +
+        "FROM users u " +
+        "LEFT JOIN posts p ON p.user_id = u.id " +
+        "LEFT JOIN user_profiles up ON up.user_id = u.id " +
+        "GROUP BY u.id, u.username, up.profile_picture_url, up.is_verified " +
+        "ORDER BY post_count DESC LIMIT :limit",
         nativeQuery = true)
     List<Object[]> findMostActiveUsers(@Param("limit") int limit);
 
