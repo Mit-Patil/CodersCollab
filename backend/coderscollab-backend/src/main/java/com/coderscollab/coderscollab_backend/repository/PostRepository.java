@@ -70,4 +70,6 @@ public interface PostRepository extends JpaRepository<Post, Long> {
        long countLikes(@Param("postId") Long postId);
        
        long countByUserIdAndIsPinnedTrue(Long userId);
+       
+       List<Post> findByIsFeaturedTrueOrderByCreatedAtDesc();
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { toggleLike, getLikeStatus, addComment,
     getComments, deleteComment } from '../../api/likeCommentApi';
@@ -11,7 +11,6 @@ import { getMyGroups } from '../../api/groupApi';
 import ConfirmModal from '../common/ConfirmModal';
 import VerifiedBadge from '../common/VerifiedBadge';
 import ReportModal from '../common/ReportModal';
-
 
 // ── Helpers ────────────────────────────────────────────
 const timeAgo = (d) => {
@@ -69,6 +68,7 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
     const [showReportModal, setShowReportModal] = useState(false);
     const [pinLoading, setPinLoading] = useState(false);
     const [pinError, setPinError] = useState(null);
+    const menuBtnRef = useRef(null);
 
 
     // Like
@@ -81,7 +81,6 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
     const [comments, setComments] = useState([]);
     const [commentText, setCommentText] = useState('');
     const [commentLoading, setCommentLoading] = useState(false);
-    const [commentsLoaded, setCommentsLoaded] = useState(false);
     const [commentCount, setCommentCount] = useState(post.commentsCount || 0);
 
     // Share
@@ -122,11 +121,48 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
         getLikeStatus(token, post.id)
             .then(d => { setLiked(d.liked); setLikesCount(d.likesCount); })
             .catch(() => {});
-    }, [token, post.id]);
+
+        const refreshCounts = () => {
+            getLikeStatus(token, post.id)
+                .then(d => setLikesCount(d.likesCount))
+                .catch(() => {});
+
+            if (!showComments) {
+                fetch(`${BASE}/api/posts/${post.id}/comment-count`,
+                    { headers: { Authorization: `Bearer ${token}` }})
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => { if (d) setCommentCount(d.count); })
+                    .catch(() => {});
+            }
+        };
+
+        const interval = setInterval(refreshCounts, 30000);
+        return () => clearInterval(interval);
+    }, [token, post.id, showComments]);
+
+    useEffect(() => {
+    if (!showComments || hideComments) return;
+        const interval = setInterval(async () => {
+            try {
+                const fresh = await getComments(post.id, token);
+                setComments(fresh);
+                setCommentCount(fresh.reduce((t, c) =>
+                    t + 1 + (c.replies?.length || 0), 0));
+            } catch (e) {}
+        }, 25000);
+        return () => clearInterval(interval);
+    }, [showComments, hideComments, post.id, token]);
 
     useEffect(() => {
         setCommentCount(post.commentsCount || 0);
     }, [post.commentsCount]);
+
+    useEffect(() => {
+        if (!showPostMenu) return;
+        const close = () => setShowPostMenu(false);
+        window.addEventListener('scroll', close, true);
+        return () => window.removeEventListener('scroll', close, true);
+    }, [showPostMenu]);
 
     // ── Handlers ───────────────────────────────────────
     const handleLike = async () => {
@@ -159,12 +195,14 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
     };
 
     const handleShowComments = async () => {
+        const opening = !showComments;
         setShowComments(p => !p);
-        if (commentsLoaded) return;
+        if (!opening) return; // closing — do nothing
         try {
             const d = await getComments(post.id, token);
             setComments(d);
-            setCommentsLoaded(true);
+            setCommentCount(d.reduce((total, c) =>
+                total + 1 + (c.replies?.length || 0), 0));
         } catch (e) { console.error(e); }
     };
 
@@ -172,10 +210,19 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
         if (!commentText.trim() || commentLoading) return;
         setCommentLoading(true);
         try {
-            const c = await addComment(token, post.id, commentText, null);
-            setComments(p => [...p, c]);
-            setCommentCount(p => p + 1);
-            setCommentText('');
+        const c = await addComment(token, post.id, commentText, null);
+        setComments(p => [...p, c]);
+        setCommentText('');
+        try {
+            const r = await fetch(`${BASE}/api/posts/${post.id}/comment-count`,
+                { headers: { Authorization: `Bearer ${token}` }});
+            if (r.ok) {
+                const data = await r.json();
+                setCommentCount(data.count);
+            }
+        } catch (e) {
+            setCommentCount(p => p + 1); // fallback
+        }
         } finally { setCommentLoading(false); }
     };
 
@@ -191,6 +238,10 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
     };
 
     const handleShareTo = async (convId) => {
+        if (post.visibility === 'PRIVATE') {
+            alert('Private posts cannot be shared.');
+            return;
+        }
         setShareLoading(p => ({ ...p, [convId]: true }));
         try {
             const r = await fetch(
@@ -205,6 +256,10 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
     };
 
     const handleShareToGroup = async (groupId) => {
+        if (post.visibility === 'PRIVATE') {
+            alert('Private posts cannot be shared.');
+            return;
+        }
         setGroupShareLoading(p => ({ ...p, [groupId]: true }));
         try {
             const r = await fetch(
@@ -390,49 +445,66 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
 
                     {/* 3-dot menu */}
                     <div style={{ position: 'relative' }}>
-                        <button onClick={e => {
+                    <button ref={menuBtnRef}
+                        onClick={e => {
                             e.stopPropagation();
                             setShowPostMenu(p => !p);
                         }} className="btn-icon"
-                            style={{ fontSize: '18px', padding: '0 4px' }}>
-                            ⋯
-                        </button>
+                        style={{ fontSize: '18px', padding: '0 4px' }}>
+                        ⋯
+                    </button>
                         {showPostMenu && (
-                            <div style={M.dropdownMenu()}>
-                                {isOwner ? (
-                                    <>
-                                        {/* Pin option */}
-                                        <div onClick={handlePin}
-                                            style={M.dropdownItem(false)}
-                                            onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
-                                            onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
-                                            {post.isPinned ? '📌 Unpin Post' : '📌 Pin Post'}
-                                        </div>
-                                        <div onClick={openEdit}
-                                            style={M.dropdownItem(false)}
-                                            onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
-                                            onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
-                                            ✏️ Edit Post
-                                        </div>
-                                        <div onClick={handleDelete}
+                            <Portal>
+                                <div
+                                    style={{ position: 'fixed', inset: 0, zIndex: 999 }}
+                                    onClick={() => setShowPostMenu(false)} />
+                                <div style={{
+                                    ...M.dropdownMenu(),
+                                    position: 'fixed',
+                                    zIndex: 1000,
+                                    top: (() => {
+                                        const rect = menuBtnRef.current?.getBoundingClientRect();
+                                        return rect ? `${rect.bottom + 4}px` : '50%';
+                                    })(),
+                                    right: (() => {
+                                        const rect = menuBtnRef.current?.getBoundingClientRect();
+                                        return rect ? `${window.innerWidth - rect.right}px` : '16px';
+                                    })(),
+                                }}>
+                                    {isOwner ? (
+                                        <>
+                                            <div onClick={() => { handlePin(); setShowPostMenu(false); }}
+                                                style={M.dropdownItem(false)}
+                                                onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                                onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                                {post.isPinned ? '📌 Unpin Post' : '📌 Pin Post'}
+                                            </div>
+                                            <div onClick={() => { openEdit(); setShowPostMenu(false); }}
+                                                style={M.dropdownItem(false)}
+                                                onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                                onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                                ✏️ Edit Post
+                                            </div>
+                                            <div onClick={() => { handleDelete(); setShowPostMenu(false); }}
+                                                style={M.dropdownItem(true)}
+                                                onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
+                                                onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
+                                                🗑️ Delete Post
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div onClick={() => {
+                                            setShowReportModal(true);
+                                            setShowPostMenu(false);
+                                        }}
                                             style={M.dropdownItem(true)}
                                             onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
                                             onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
-                                            🗑️ Delete Post
+                                            🚨 Report Post
                                         </div>
-                                    </>
-                                ) : (
-                                    <div onClick={() => {
-                                        setShowReportModal(true);
-                                        setShowPostMenu(false);
-                                    }}
-                                        style={M.dropdownItem(true)}
-                                        onMouseOver={e => e.currentTarget.style.background = 'var(--hover-bg)'}
-                                        onMouseOut={e => e.currentTarget.style.background = 'transparent'}>
-                                        🚨 Report Post
-                                    </div>
-                                )}
-                            </div>
+                                    )}
+                                </div>
+                            </Portal>
                         )}
                     </div>
                 </div>
@@ -511,13 +583,14 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
                     {commentCount}
                 </button>
 
-                <button onClick={handleOpenShare}
-                    className="btn-icon"
-                    style={{ marginLeft: 'auto',
-                        color: 'var(--text-muted)' }}>
-                    <span style={{ fontSize: '16px' }}>↗️</span>
-                    Share
-                </button>
+                {post.visibility !== 'PRIVATE' && (
+                    <button onClick={handleOpenShare}
+                        className="btn-icon"
+                        style={{ marginLeft: 'auto', color: 'var(--text-muted)' }}>
+                        <span style={{ fontSize: '16px' }}>↗️</span>
+                        Share
+                    </button>
+                )}
 
                 {post.visibility === 'FOLLOWERS' && (
                     <span style={{ fontSize: '11px', color: 'var(--text-faint)' }}>
@@ -1023,6 +1096,7 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
                                         avatar: c.otherProfilePicture
                                             ? `${BASE}${c.otherProfilePicture}` : null,
                                         subtitle: `@${c.otherUsername}`,
+                                        isVerified: c.otherIsVerified || false,
                                         time: c.lastMessageTime || 0,
                                         canSend: true,
                                         adminsOnly: false
@@ -1103,10 +1177,12 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
                                                 <p style={{ fontSize: '14px',
                                                     fontWeight: '600', margin: 0,
                                                     color: 'var(--text-primary)',
+                                                    display: 'flex', alignItems: 'center', gap: '4px',
                                                     overflow: 'hidden',
                                                     textOverflow: 'ellipsis',
                                                     whiteSpace: 'nowrap' }}>
                                                     {item.name}
+                                                    {item.isVerified && <VerifiedBadge size={13} />}
                                                 </p>
                                                 <p style={{ fontSize: '11px',
                                                     color: item.adminsOnly

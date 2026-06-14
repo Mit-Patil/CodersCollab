@@ -55,3 +55,9 @@ export const getPostById = async (token, postId) => {
         token ? getAuthHeader(token) : {});
     return response.data;
 };
+
+export const getFeaturedPosts = async (token) => {
+    const response = await axios.get(
+        `${BASE_URL}/featured`, getAuthHeader(token));
+    return response.data;
+};

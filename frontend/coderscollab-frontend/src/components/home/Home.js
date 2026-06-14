@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { getAllPosts } from '../../api/postApi';
+import { getAllPosts, getFeaturedPosts } from '../../api/postApi';
 import CreatePostBtn from './CreatePostBtn';
 import PostFeed from './PostFeed';
 import * as M from '../../styles/mixins';
 import { followUser, unfollowUser, getFollowStatus } from '../../api/followerApi';
+import VerifiedBadge from '../common/VerifiedBadge';
 
 const BASE = 'http://localhost:8080';
 
@@ -67,9 +68,14 @@ const CollabDevRow = ({ dev, token }) => {
 
             <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ margin: 0, fontSize: '14px', fontWeight: '600',
-                    color: 'var(--text-primary)', overflow: 'hidden',
-                    textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    @{dev.username}
+                    color: 'var(--text-primary)',
+                    display: 'flex', alignItems: 'center', gap: '4px',
+                    overflow: 'hidden' }}>
+                    <span style={{ overflow: 'hidden',
+                        textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        @{dev.username}
+                    </span>
+                    {dev.isVerified && <VerifiedBadge size={13} />}
                 </p>
                 {dev.fullName && (
                     <p style={{ margin: '2px 0 0', fontSize: '12px',
@@ -108,25 +114,35 @@ const CollabDevRow = ({ dev, token }) => {
 const Home = () => {
 
     const { token } = useAuth();
-    const [posts,   setPosts]   = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [collabDevs, setCollabDevs] = useState([]);
+    const [posts,            setPosts]            = useState([]);
+    const [loading,          setLoading]          = useState(true);
+    const [collabDevs,       setCollabDevs]       = useState([]);
+    const [newPostsAvailable, setNewPostsAvailable] = useState(0);
+    const [latestPostId,     setLatestPostId]     = useState(null);
+    const [featuredPosts, setFeaturedPosts] = useState([]);
 
+    // Ref so intervals always see the latest value (no stale closure)
+    const latestPostIdRef = useRef(null);
 
-    
+    const fetchPosts = async () => {
+        try {
+            const data = await getAllPosts(token);
+            setPosts(data);
+            if (data.length > 0) {
+                setLatestPostId(data[0].id);
+                latestPostIdRef.current = data[0].id;
+            }
+        } catch (e) {}
+        finally { setLoading(false); }
+    };
+
+    // Initial load only — NO interval here
     useEffect(() => {
-            if (!token) return;
-            getAllPosts(token)
-                .then(setPosts)
-                .catch(() => {})
-                .finally(() => setLoading(false));
+        if (!token) return;
+        fetchPosts();
+    }, [token]);
 
-            const interval = setInterval(() => {
-                getAllPosts(token).then(setPosts).catch(() => {});
-            }, 30000);
-            return () => clearInterval(interval);
-        }, [token]);
-
+    // Collab devs fetch
     useEffect(() => {
         if (!token) return;
         fetch(`${BASE}/api/profile/explore?availableForCollab=true`, {
@@ -137,13 +153,10 @@ const Home = () => {
             const top5 = data.slice(0, 5);
             const enriched = await Promise.all(top5.map(async dev => {
                 try {
-                    // FIX: use getFollowStatus from followerApi
                     const status = await getFollowStatus(token, dev.id);
-                    return {
-                        ...dev,
+                    return { ...dev,
                         isFollowing: status.following || false,
-                        isPending:   status.pending   || false,
-                    };
+                        isPending:   status.pending   || false };
                 } catch {
                     return { ...dev, isFollowing: false, isPending: false };
                 }
@@ -152,6 +165,32 @@ const Home = () => {
         })
         .catch(() => {});
     }, [token]);
+
+    // Poll every 60s — only CHECK for new posts, never load them
+    useEffect(() => {
+        if (!token) return;
+        const interval = setInterval(async () => {
+            const currentId = latestPostIdRef.current;
+            if (!currentId) return;
+            try {
+                const r = await fetch(
+                    `${BASE}/api/posts/count-newer/${currentId}`,
+                    { headers: { Authorization: `Bearer ${token}` }});
+                if (r.ok) {
+                    const data = await r.json();
+                    if (data.count > 0) setNewPostsAvailable(data.count);
+                }
+            } catch (e) {}
+        }, 60000);
+        return () => clearInterval(interval);
+    }, [token]);
+
+    // Banner click — NOW load new posts and hide banner
+    const handleLoadNewPosts = async () => {
+        setNewPostsAvailable(0);
+        await fetchPosts();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
     
     return (
         <div style={{ display: 'flex', minHeight: '100vh',
@@ -168,6 +207,32 @@ const Home = () => {
                     padding: '1.5rem 1.5rem',
                 }}>
                     <CreatePostBtn/>
+
+                    {newPostsAvailable > 0 && (
+                        <div
+                            onClick={handleLoadNewPosts}
+                            style={{
+                                position: 'sticky', top: '64px', zIndex: 10,
+                                background: 'var(--primary)',
+                                color: '#fff', textAlign: 'center',
+                                padding: '10px', cursor: 'pointer',
+                                borderRadius: 'var(--radius-md)',
+                                fontSize: '13px', fontWeight: '600',
+                                marginBottom: '12px',
+                                boxShadow: '0 4px 12px rgba(74,158,255,0.3)',
+                                transition: 'all 0.2s',
+                                display: 'flex', alignItems: 'center',
+                                justifyContent: 'center', gap: '8px'
+                            }}
+                            onMouseOver={e =>
+                                e.currentTarget.style.opacity = '0.9'}
+                            onMouseOut={e =>
+                                e.currentTarget.style.opacity = '1'}>
+                            ↑ {newPostsAvailable} new post{newPostsAvailable > 1 ? 's' : ''} — click to refresh
+                        </div>
+                    )}
+
+
                     <PostFeed
                         posts={posts}
                         loading={loading}

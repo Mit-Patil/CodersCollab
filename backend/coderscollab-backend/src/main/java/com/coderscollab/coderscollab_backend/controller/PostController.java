@@ -12,6 +12,7 @@
 package com.coderscollab.coderscollab_backend.controller;
 
 import com.coderscollab.coderscollab_backend.dto.*;
+import com.coderscollab.coderscollab_backend.repository.PostRepository;
 import com.coderscollab.coderscollab_backend.service.PostService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,8 @@ import java.util.Map;
 public class PostController {
 
     private final PostService postService;
+    private final PostRepository postRepository;
+
 
     @PostMapping
     public ResponseEntity<PostResponse> createPost(
@@ -66,6 +69,14 @@ public class PostController {
                 required = false) String token) {
         return ResponseEntity.ok(postService.getAllPosts(token));
     }
+    
+    @GetMapping("/count-newer/{postId}")
+    public ResponseEntity<?> countNewerPosts(
+            @RequestHeader("Authorization") String token,
+            @PathVariable Long postId) {
+        long count = postService.countNewerVisiblePosts(token, postId);
+        return ResponseEntity.ok(Map.of("count", count));
+    }
 
     @GetMapping("/user")
     public ResponseEntity<List<PostResponse>> getUserPosts(
@@ -98,6 +109,12 @@ public class PostController {
     public ResponseEntity<List<PostResponse>> getMyPosts(
             @RequestHeader("Authorization") String token) {
         return ResponseEntity.ok(postService.getUserPosts(token));
+    }
+    
+    @GetMapping("/featured")
+    public ResponseEntity<List<PostResponse>> getFeaturedPosts(
+            @RequestHeader(value = "Authorization", required = false) String token) {
+        return ResponseEntity.ok(postService.getFeaturedPosts(token));
     }
 
     @DeleteMapping("/{postId}")
