@@ -26,4 +26,7 @@ public class FollowResponse {
     private long followingCount;
     private boolean pending;
     private boolean privateAccount;
+    @com.fasterxml.jackson.annotation.JsonProperty("isVerified")
+    private boolean isVerified;
+    
 }

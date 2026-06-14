@@ -8,6 +8,7 @@ import { getFollowerCount, getPendingRequestCount } from '../../api/followerApi'
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import * as M from '../../styles/mixins';
+import VerifiedBadge from '../common/VerifiedBadge';
 
 const BASE = 'http://localhost:8080';
 
@@ -69,6 +70,17 @@ const Sidebar = ({ active = '' }) => {
                     (s, g) => s + (g.unreadCount || 0), 0) : 0;
             setMsgCount(convUnread + groupUnread);
 
+            // Refresh follower/following counts too
+            if (profile?.id) {
+                try {
+                    const followerData = await getFollowerCount(profile.id);
+                    setCounts(prev => ({
+                        ...prev,
+                        followers: followerData.followers,
+                        following: followerData.following,
+                    }));
+                } catch (e) {}
+            }
         } catch(e) {}
     };
 
@@ -94,14 +106,21 @@ const Sidebar = ({ active = '' }) => {
                         setNotifCount(n => n + 1);
                     }
                 );
-                // Subscribe to inbox for message count
                 client.subscribe(
                     `/topic/user/${user.id}/inbox`,
                     (frame) => {
                         try {
                             const msg = JSON.parse(frame.body);
-                            // FIX: count ALL new messages including group ones
-                            // Skip edit/delete/read/typing events
+
+                            if (msg.eventType === 'FOLLOWER_COUNT_CHANGED') {
+                                setCounts(prev => ({ ...prev, followers: msg.followerCount }));
+                                return;
+                            }
+                            if (msg.eventType === 'FOLLOWING_COUNT_CHANGED') {
+                                setCounts(prev => ({ ...prev, following: msg.followingCount }));
+                                return;
+                            }
+
                             if (msg.eventType === 'EDIT' ||
                                 msg.eventType === 'DELETE' ||
                                 msg.eventType === 'READ' ||
@@ -153,8 +172,8 @@ const Sidebar = ({ active = '' }) => {
         }
     }, []);
 
-    const avatarUrl = profile?.profilePictureUrl
-        ? `${BASE}${profile.profilePictureUrl}` : null;
+    const avatarUrl = (user?.profilePictureUrl || profile?.profilePictureUrl)
+        ? `${BASE}${user?.profilePictureUrl || profile?.profilePictureUrl}` : null;
     const isAdmin = user?.role === 'ADMIN';
     const currentPath = window.location.pathname;
 
@@ -353,7 +372,13 @@ const Sidebar = ({ active = '' }) => {
                         <p style={{ margin: 0, fontSize: '13px', fontWeight: '600',
                             color: 'var(--text-primary)', overflow: 'hidden',
                             textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {profile?.fullName || user?.username}
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap' }}>
+                                    {profile?.fullName || user?.username}
+                                </span>
+                                {(user?.isVerified ?? profile?.isVerified) && <VerifiedBadge size={13} />}
+                            </span>
                         </p>
                         <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-muted)',
                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

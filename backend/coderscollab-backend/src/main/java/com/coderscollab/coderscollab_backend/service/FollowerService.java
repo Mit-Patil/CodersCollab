@@ -19,7 +19,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +32,7 @@ public class FollowerService {
     private final UserProfileRepository userProfileRepository;
     private final JwtUtil jwtUtil;
     private final NotificationService notificationService;
+    private final SimpMessagingTemplate messagingTemplate;
 
 
     private User getUserFromToken(String token) {
@@ -65,10 +68,22 @@ public class FollowerService {
 
         followerRepository.save(follower);
 
-        if ("ACCEPTED".equals(status)) {
-            notificationService.createFollowNotification(
-                currentUser, targetUser);
-        }
+    if ("ACCEPTED".equals(status)) {
+        notificationService.createFollowNotification(
+            currentUser, targetUser);
+    }
+
+    messagingTemplate.convertAndSend(
+        "/topic/user/" + targetUser.getId() + "/inbox",
+        Map.of("eventType", "FOLLOWER_COUNT_CHANGED",
+            "followerCount", getFollowerCount(targetUser.getId())));
+
+    if ("ACCEPTED".equals(status)) {
+        messagingTemplate.convertAndSend(
+            "/topic/user/" + currentUser.getId() + "/inbox",
+            Map.of("eventType", "FOLLOWING_COUNT_CHANGED",
+                "followingCount", getFollowingCount(currentUser.getId())));
+    }
     }
 
     return buildFollowResponse(currentUser, targetUser);
@@ -82,8 +97,18 @@ public class FollowerService {
 
         followerRepository.deleteByFollowerIdAndFollowingId(
                 currentUser.getId(), targetUserId);
-        
+
         notificationService.deleteFollowNotification(currentUser, targetUser);
+
+        messagingTemplate.convertAndSend(
+            "/topic/user/" + targetUser.getId() + "/inbox",
+            Map.of("eventType", "FOLLOWER_COUNT_CHANGED",
+                "followerCount", getFollowerCount(targetUser.getId())));
+
+        messagingTemplate.convertAndSend(
+            "/topic/user/" + currentUser.getId() + "/inbox",
+            Map.of("eventType", "FOLLOWING_COUNT_CHANGED",
+                "followingCount", getFollowingCount(currentUser.getId())));
 
         return buildFollowResponse(currentUser, targetUser);
     }
@@ -134,15 +159,16 @@ public class FollowerService {
                        }
                    }
 
-                   return FollowResponse.builder()
-                           .userId(follower.getId())
-                           .username(follower.getUsername())
-                           .fullName(profile.getFullName())
-                           .profilePictureUrl(
-                               profile.getProfilePictureUrl())
-                           .following(isFollowing)
-                           .pending(isPending)
-                           .build();
+            return FollowResponse.builder()
+                    .userId(follower.getId())
+                    .username(follower.getUsername())
+                    .fullName(profile.getFullName())
+                    .profilePictureUrl(
+                        profile.getProfilePictureUrl())
+                    .isVerified(Boolean.TRUE.equals(profile.getIsVerified()))
+                    .following(isFollowing)
+                    .pending(isPending)
+                    .build();
                })
                .collect(Collectors.toList());
    }
@@ -171,15 +197,16 @@ public class FollowerService {
                        }
                    }
 
-                   return FollowResponse.builder()
-                           .userId(following.getId())
-                           .username(following.getUsername())
-                           .fullName(profile.getFullName())
-                           .profilePictureUrl(
-                               profile.getProfilePictureUrl())
-                           .following(isFollowing)
-                           .pending(isPending)
-                           .build();
+                return FollowResponse.builder()
+                        .userId(following.getId())
+                        .username(following.getUsername())
+                        .fullName(profile.getFullName())
+                        .profilePictureUrl(
+                            profile.getProfilePictureUrl())
+                        .isVerified(Boolean.TRUE.equals(profile.getIsVerified()))
+                        .following(isFollowing)
+                        .pending(isPending)
+                        .build();
                })
                .collect(Collectors.toList());
    }
@@ -199,6 +226,7 @@ public List<FollowResponse> getFollowRequests(String token) {
                         .username(requester.getUsername())
                         .fullName(profile.getFullName())
                         .profilePictureUrl(profile.getProfilePictureUrl())
+                        .isVerified(Boolean.TRUE.equals(profile.getIsVerified()))
                         .following(false)
                         .pending(true)
                         .privateAccount(false)
@@ -230,6 +258,16 @@ public FollowResponse acceptRequest(String token, Long followerId) {
     followerRepository.save(follower);
     notificationService.createFollowNotification(
         follower.getFollower(), follower.getFollowing());
+
+    messagingTemplate.convertAndSend(
+        "/topic/user/" + currentUser.getId() + "/inbox",
+        Map.of("eventType", "FOLLOWER_COUNT_CHANGED",
+            "followerCount", getFollowerCount(currentUser.getId())));
+
+    messagingTemplate.convertAndSend(
+        "/topic/user/" + followerId + "/inbox",
+        Map.of("eventType", "FOLLOWING_COUNT_CHANGED",
+            "followingCount", getFollowingCount(followerId)));
 
     User requester = userRepository.findById(followerId)
             .orElseThrow(() ->
@@ -275,6 +313,7 @@ public long getPendingRequestCount(String token) {
             .username(targetUser.getUsername())
             .fullName(profile.getFullName())
             .profilePictureUrl(profile.getProfilePictureUrl())
+            .isVerified(Boolean.TRUE.equals(profile.getIsVerified()))
             .following(isFollowing)
             .pending(isPending)
             .privateAccount(Boolean.TRUE.equals(targetUser.getIsPrivate()))
