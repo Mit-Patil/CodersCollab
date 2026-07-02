@@ -85,7 +85,7 @@ const LikedCard = ({ post, onClick }) => {
                         WebkitBoxOrient: 'vertical',
                         textAlign: post.postType === 'CODE' ? 'left' : 'center',
                     }}>
-                        {post.content}
+                        {stripCaption(post.content)}
                     </p>
                 </div>
             )}

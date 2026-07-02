@@ -29,10 +29,26 @@ const NOTIF_ICON = {
     ADMIN_ACTION: '⚠️',
 };
 
-const stripCaption = (content) => {
-    if (!content) return content;
-    const match = content.match(/^%%CAPTION%%([\s\S]*?)%%ENDCAPTION%%/);
-    return match ? match[1] : content;
+const stripCaption = (content = '') => {
+    if (!content) return '';
+
+    return content
+        // remove any CAPTION / ENDCAPTION variants with flexible %
+        .replace(/%+CAPTION%+/gi, '')
+        .replace(/%+ENDCAPTION%+/gi, '')
+
+        // remove broken leftover tokens like %%ENDCAPTION or ENDCAPTION%%
+        .replace(/ENDCAPTION/gi, '')
+
+        // remove leftover % symbols if they remain alone
+        .replace(/%+/g, '')
+
+        // remove wrapping quotes if backend adds them
+        .replace(/^["']+|["']+$/g, '')
+
+        // cleanup extra spaces/newlines
+        .replace(/\s+/g, ' ')
+        .trim();
 };
 
 const NotificationsPage = () => {
@@ -180,7 +196,7 @@ const NotificationsPage = () => {
 
 const TABS = [
     { key: 'activity', label: 'Activity', count: unread },
-    ...(user?.isPrivate ? [{ key: 'requests', label: 'Follow Requests', count: requests.length }] : []),
+    { key: 'requests', label: 'Follow Requests', count: requests.length },
 ];
 
     return (
@@ -312,7 +328,7 @@ const TABS = [
                                                 @{n.actorUsername}
                                                 {n.actorIsVerified && <VerifiedBadge size={12} />}
                                             </span>
-                                            {' '}{n.message}
+                                            {' '}{stripCaption(String(n.message))}
                                         </p>
                                         {n.postPreview && (
                                             <p style={{ margin: '3px 0 0',
@@ -403,15 +419,22 @@ const TABS = [
                                             {!url && req.username?.[0]?.toUpperCase()}
                                         </div>
                                         <div style={{ flex: 1 }}>
-                                            <p onClick={() =>
-                                                window.location.href =
-                                                `/user/${req.username}`}
-                                                style={{ fontSize: '14px',
+                                            <p
+                                                onClick={() =>
+                                                    window.location.href = `/user/${req.username}`}
+                                                style={{
+                                                    fontSize: '14px',
                                                     fontWeight: '600',
                                                     margin: 0,
                                                     color: 'var(--text-primary)',
-                                                    cursor: 'pointer' }}>
+                                                    cursor: 'pointer',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '4px'
+                                                }}
+                                            >
                                                 @{req.username}
+                                                {req.isVerified && <VerifiedBadge size={12} />}
                                             </p>
                                             {req.fullName && (
                                                 <p style={{ fontSize: '12px',
