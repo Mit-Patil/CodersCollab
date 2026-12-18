@@ -9,6 +9,8 @@
  */
 package com.coderscollab.coderscollab_backend.config;
 
+import org.springframework.beans.factory.annotation.Value;
+
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.*;
@@ -23,6 +25,10 @@ import org.springframework.web.socket.server.support.HttpSessionHandshakeInterce
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
+
+
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
         // Messages from server to client go through /topic or /queue
@@ -36,7 +42,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 @Override
 public void registerStompEndpoints(StompEndpointRegistry registry) {
     registry.addEndpoint("/ws")
-            .setAllowedOriginPatterns("http://localhost:3000")
+            .setAllowedOriginPatterns(frontendUrl)
             .addInterceptors(new HttpSessionHandshakeInterceptor())
             .withSockJS();
 }

@@ -30,6 +30,9 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 @RequiredArgsConstructor
 public class MessagingService {
 
+    private final FileStorageService fileStorage;
+
+
     private final SimpMessagingTemplate messagingTemplate;
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
@@ -41,7 +44,7 @@ public class MessagingService {
     private final JwtUtil jwtUtil;
 
     private static final String UPLOAD_DIR =
-        "D:/CodersCollab/backend/coderscollab-backend/uploads/chat-media/";
+        "uploads/chat-media/";
 
     private User getUserFromToken(String token) {
         String email = jwtUtil.extractEmail(token.substring(7));
@@ -180,9 +183,7 @@ public class MessagingService {
         String fileName = UUID.randomUUID() + "_" + cleanName;
         Path uploadPath = Paths.get(UPLOAD_DIR);
         if (!Files.exists(uploadPath)) Files.createDirectories(uploadPath);
-        Files.copy(file.getInputStream(), uploadPath.resolve(fileName),
-                StandardCopyOption.REPLACE_EXISTING);
-        String mediaUrl = "/uploads/chat-media/" + fileName;
+        String mediaUrl = fileStorage.store(file, "chat-media");
         String contentType = file.getContentType();
         String mediaType = "FILE";
         if (contentType != null) {

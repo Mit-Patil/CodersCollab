@@ -51,6 +51,10 @@ public class EmailService {
             "Best regards,\n" +
             "The CodersCollab Team"
         );
-        mailSender.send(msg);
+        try {
+            mailSender.send(msg);
+        } catch (Exception e) {
+            System.err.println("Welcome email not sent: " + e.getMessage());
+        }
     }
 }

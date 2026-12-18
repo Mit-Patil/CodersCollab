@@ -9,6 +9,8 @@
  */
 package com.coderscollab.coderscollab_backend.security;
 
+import org.springframework.beans.factory.annotation.Value;
+
 import com.coderscollab.coderscollab_backend.entity.User;
 import com.coderscollab.coderscollab_backend.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,6 +27,10 @@ import java.io.IOException;
 @RequiredArgsConstructor
 public class OAuth2SuccessHandler
         extends SimpleUrlAuthenticationSuccessHandler {
+
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
+
 
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
@@ -47,14 +53,14 @@ public class OAuth2SuccessHandler
         java.util.Optional<User> userOpt = userRepository.findByEmail(finalEmail);
 
         if (userOpt.isEmpty()) {
-            response.sendRedirect("http://localhost:3000/login?error=user_not_found");
+            response.sendRedirect(frontendUrl + "/login?error=user_not_found");
             return;
         }
 
         User user = userOpt.get();
         if (Boolean.TRUE.equals(user.getIsBanned())) {
             if (user.getBannedUntil() == null) {
-                String redirectUrl = "http://localhost:3000/login"
+                String redirectUrl = frontendUrl + "/login"
                     + "?banned=permanent"
                     + "&reason=" + java.net.URLEncoder.encode(
                         user.getBanReason() != null ? user.getBanReason() : "",
@@ -63,7 +69,7 @@ public class OAuth2SuccessHandler
                 getRedirectStrategy().sendRedirect(request, response, redirectUrl);
                 return;
             } else if (user.getBannedUntil().isAfter(java.time.LocalDateTime.now())) {
-                String redirectUrl = "http://localhost:3000/login"
+                String redirectUrl = frontendUrl + "/login"
                     + "?banned=temporary"
                     + "&until=" + user.getBannedUntil().toString()
                     + "&reason=" + java.net.URLEncoder.encode(
@@ -81,8 +87,8 @@ public class OAuth2SuccessHandler
         }
         String token = jwtUtil.generateToken(user.getEmail());
         String redirectUrl = Boolean.FALSE.equals(user.getUsernameSet())
-            ? "http://localhost:3000/complete-profile?token=" + token
-            : "http://localhost:3000/home?token=" + token;
+            ? frontendUrl + "/complete-profile?token=" + token
+            : frontendUrl + "/home?token=" + token;
         getRedirectStrategy().sendRedirect(request, response, redirectUrl);
     }
 }

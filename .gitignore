@@ -17,7 +17,7 @@ backend/coderscollab-backend/target/
 backend/coderscollab-backend/build/
 
 # Ignore secrets
-backend/coderscollab-backend/src/main/resources/application.properties
+backend/coderscollab-backend/.env
 backend/coderscollab-backend/src/main/resources/application.yml
 
 # Logs

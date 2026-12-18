@@ -30,12 +30,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class UserProfileService {
 
+    private final FileStorageService fileStorage;
+
+
     private final UserProfileRepository userProfileRepository;
     private final UserRepository userRepository;
     private final JwtUtil jwtUtil;
     private final FollowerRepository followerRepository;
 
-    private static final String UPLOAD_DIR = "D:/CodersCollab/backend/coderscollab-backend/uploads/profile-pictures/";
+    private static final String UPLOAD_DIR = "uploads/profile-pictures/";
 
     private User getUserFromToken(String token) {
         String email = jwtUtil.extractEmail(token.substring(7));
@@ -95,11 +98,7 @@ public class UserProfileService {
             Files.createDirectories(uploadPath);
         }
 
-        Files.copy(file.getInputStream(),
-                uploadPath.resolve(fileName),
-                StandardCopyOption.REPLACE_EXISTING);
-
-        String fileUrl = "/uploads/profile-pictures/" + fileName;
+        String fileUrl = fileStorage.store(file, "profile-pictures");
 
     UserProfile profile = userProfileRepository
             .findByUserId(user.getId())

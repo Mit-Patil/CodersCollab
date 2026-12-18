@@ -30,6 +30,9 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 @RequiredArgsConstructor
 public class GroupService {
 
+    private final FileStorageService fileStorage;
+
+
     private final GroupRepository groupRepository;
     private final GroupMemberRepository groupMemberRepository;
     private final GroupMessageRepository groupMessageRepository;
@@ -44,7 +47,7 @@ public class GroupService {
     private final SimpMessagingTemplate messagingTemplate;
 
     private static final String UPLOAD_DIR =
-        "D:/CodersCollab/backend/coderscollab-backend/uploads/";
+        "uploads/";
 
     // ── Auth helper ────────────────────────────────────
     private User getUserFromToken(String token) {
@@ -986,19 +989,8 @@ public class GroupService {
     }
 
     // ── File save helper ───────────────────────────────
-    private String saveFile(MultipartFile file,
-            String folder) throws IOException {
-        String originalName = file.getOriginalFilename();
-        String cleanName = originalName != null
-            ? originalName.replaceAll("[^a-zA-Z0-9._-]", "_")
-            : "file";
-        String fileName = UUID.randomUUID() + "_" + cleanName;
-        Path path = Paths.get(UPLOAD_DIR + folder);
-        if (!Files.exists(path)) Files.createDirectories(path);
-        Files.copy(file.getInputStream(),
-            path.resolve(fileName),
-            StandardCopyOption.REPLACE_EXISTING);
-        return "/uploads/" + folder + "/" + fileName;
+    private String saveFile(MultipartFile file, String folder) throws IOException {
+        return fileStorage.store(file, folder);
     }
     
     private void broadcastAndSaveSystemMessage(Long groupId, String content) {

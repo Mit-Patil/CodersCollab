@@ -31,6 +31,9 @@ import java.nio.file.Paths;
 @RequiredArgsConstructor
 public class PostService {
 
+    private final FileStorageService fileStorage;
+
+
     private final PostRepository postRepository;
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
@@ -45,7 +48,7 @@ public class PostService {
     private final ReportRepository reportRepository;
 
     private static final String UPLOAD_DIR =
-        "D:/CodersCollab/backend/coderscollab-backend/uploads/post-images/";
+        "uploads/post-images/";
 
     private User getUserFromToken(String token) {
         String email = jwtUtil.extractEmail(token.substring(7));
@@ -99,13 +102,11 @@ public class PostService {
                 ? originalName.replaceAll("[^a-zA-Z0-9._-]", "_")
                 : "image";
             String fileName = UUID.randomUUID() + "_" + cleanName;
-            Files.copy(file.getInputStream(),
-                    uploadPath.resolve(fileName),
-                    StandardCopyOption.REPLACE_EXISTING);
+            String storedUrl = fileStorage.store(file, "post-images");
 
             PostImage image = PostImage.builder()
                     .post(post)
-                    .imageUrl("/uploads/post-images/" + fileName)
+                    .imageUrl(storedUrl)
                     .displayOrder(i)
                     .createdAt(LocalDateTime.now())
                     .build();
@@ -266,11 +267,7 @@ public class PostService {
                 postImageRepository.findById(imageId)
                     .ifPresent(img -> {
                         try {
-                            Path filePath = Paths.get(
-                                "D:/CodersCollab/backend/" +
-                                "coderscollab-backend" +
-                                img.getImageUrl());
-                            Files.deleteIfExists(filePath);
+                            fileStorage.delete(img.getImageUrl());
                         } catch (Exception e) { }
                         postImageRepository.delete(img);
                     })
@@ -292,7 +289,7 @@ public class PostService {
         // Add new images
         if (newImages != null && !newImages.isEmpty()) {
             Path uploadPath = Paths.get(
-                "D:/CodersCollab/backend/coderscollab-backend/" +
+                "" +
                 "uploads/post-images/");
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
@@ -308,13 +305,11 @@ public class PostService {
                 MultipartFile file = newImages.get(i);
                 String fileName = UUID.randomUUID() + "_"
                         + file.getOriginalFilename();
-                Files.copy(file.getInputStream(),
-                        uploadPath.resolve(fileName),
-                        StandardCopyOption.REPLACE_EXISTING);
+                String storedUrl = fileStorage.store(file, "post-images");
 
                 PostImage image = PostImage.builder()
                         .post(post)
-                        .imageUrl("/uploads/post-images/" + fileName)
+                        .imageUrl(storedUrl)
                         .displayOrder(currentMax + 1 + i)
                         .createdAt(java.time.LocalDateTime.now())
                         .build();
@@ -385,7 +380,7 @@ public class PostService {
                 .postType(post.getPostType())
                 .language(post.getLanguage())
                 .visibility(post.getVisibility())
-                .likesCount(post.getLikesCount())
+                .likesCount((int) likeRepository.countByPostId(post.getId()))
                 .createdAt(post.getCreatedAt())
                 .userId(user.getId())
                 .username(user.getUsername())
@@ -393,7 +388,7 @@ public class PostService {
                 .profilePictureUrl(profile.getProfilePictureUrl())
                 .imageUrls(imageUrls)
                 .imageIds(imageIds)
-                .commentsCount(post.getCommentsCount())
+                .commentsCount((int) commentRepository.countByPostId(post.getId()))
                 .isVerified(profile.getIsVerified() != null
                 ? profile.getIsVerified() : false)
                 .isPinned(post.getIsPinned() != null

@@ -11,6 +11,8 @@
  */
 package com.coderscollab.coderscollab_backend.config;
 
+import org.springframework.beans.factory.annotation.Value;
+
 import com.coderscollab.coderscollab_backend.filter.JwtFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.*;
@@ -33,6 +35,10 @@ import com.coderscollab.coderscollab_backend.service.OAuth2UserService;
 @Configuration
 @RequiredArgsConstructor
 public class SecurityConfig implements WebMvcConfigurer {
+
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
+
 
     private final JwtFilter jwtFilter;
     private final OAuth2UserService oAuth2UserService;
@@ -105,7 +111,7 @@ public class SecurityConfig implements WebMvcConfigurer {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:3000"));
+        config.setAllowedOrigins(List.of(frontendUrl));
         config.setAllowedMethods(List.of("GET","POST","PUT",
                 "DELETE","OPTIONS","PATCH"));
         config.setAllowedHeaders(List.of("*"));
@@ -130,6 +136,6 @@ public class SecurityConfig implements WebMvcConfigurer {
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/uploads/**")
             .addResourceLocations(
-                "file:D:/CodersCollab/backend/coderscollab-backend/uploads/");
+                "file:uploads/");
     }
 }
