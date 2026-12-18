@@ -1,6 +1,7 @@
+import { API_URL } from '../config';
 import axios from 'axios';
 
-const BASE_URL = 'http://localhost:8080/api/auth';
+const BASE_URL = `${API_URL}/api/auth`;
 
 export const registerUser = async (data) => {
     const response = await axios.post(`${BASE_URL}/register`, data);

@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef,
     useImperativeHandle, forwardRef,useCallback  } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -16,7 +17,7 @@ import { getMyGroups, getGroupMessages, sendGroupMessage,
 import CreateGroupModal from './CreateGroupModal';
 import GroupInfoPanel from './GroupInfoPanel';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const timeAgo = (d) => {
     if (!d) return '';
@@ -89,7 +90,7 @@ const GroupListItem = ({ group, active, onClick }) => {
                     justifyContent: 'center',
                     fontSize: '20px', overflow: 'hidden' }}>
                     {group.avatarUrl ? (
-                        <img src={`${BASE}${group.avatarUrl}`}
+                        <img src={`${asset(group.avatarUrl)}`}
                             alt="g"
                             style={{ width: '100%', height: '100%',
                                 objectFit: 'cover' }} />
@@ -255,7 +256,7 @@ const MediaPanel = ({ messages, onClose, initialTab = 'media' }) => {
                             {mediaItems.map(m => (
                                 <div key={m.id}
                                     onClick={() => window.open(
-                                        `${BASE}${m.mediaUrl}`, '_blank')}
+                                        `${asset(m.mediaUrl)}`, '_blank')}
                                     style={{ aspectRatio: '1',
                                         borderRadius: '6px',
                                         overflow: 'hidden',
@@ -263,7 +264,7 @@ const MediaPanel = ({ messages, onClose, initialTab = 'media' }) => {
                                         background: 'var(--input-bg)',
                                         position: 'relative' }}>
                                     {m.messageType === 'IMAGE' ? (
-                                        <img src={`${BASE}${m.mediaUrl}`}
+                                        <img src={`${asset(m.mediaUrl)}`}
                                             alt="media"
                                             style={{ width: '100%',
                                                 height: '100%',
@@ -298,7 +299,7 @@ const MediaPanel = ({ messages, onClose, initialTab = 'media' }) => {
                                     ? '📝' : '📎';
                                 return (
                                     <a key={m.id}
-                                        href={`${BASE}${m.mediaUrl}`}
+                                        href={`${asset(m.mediaUrl)}`}
                                         target="_blank" rel="noreferrer"
                                         style={{ display: 'flex',
                                             alignItems: 'center', gap: '10px',
@@ -364,7 +365,7 @@ const MediaPanel = ({ messages, onClose, initialTab = 'media' }) => {
                                         'var(--input-bg)'}>
                                     {m.sharedPostImageUrls?.length > 0 && (
                                         <img
-                                            src={`${BASE}${m.sharedPostImageUrls[0]}`}
+                                            src={`${asset(m.sharedPostImageUrls[0])}`}
                                             alt="post"
                                             style={{ width: '100%',
                                                 height: '100px',
@@ -580,7 +581,7 @@ const EmptyState = ({ icon, text }) => (
 );
 
 const Avatar = ({ url, initial, size = 40 }) => (
-    <div style={M.getAvatar(size, url ? `${BASE}${url}` : null)}>
+    <div style={M.getAvatar(size, url ? `${asset(url)}` : null)}>
         {!url && initial}
     </div>
 );
@@ -712,7 +713,7 @@ const SharedPostCard = ({ msg }) => {
                 </span>
             </div>
             {msg.sharedPostImageUrls?.length > 0 && (
-                <img src={`${BASE}${msg.sharedPostImageUrls[0]}`}
+                <img src={`${asset(msg.sharedPostImageUrls[0])}`}
                     alt="shared"
                     style={{ width: '100%', height: '160px',
                         objectFit: 'cover', display: 'block' }} />
@@ -1989,7 +1990,7 @@ const MessagingPage = () => {
         if (['IMAGE', 'VIDEO', 'FILE'].includes(msg.messageType)
                 && msg.mediaUrl) {
             try {
-                const fileRes = await fetch(`${BASE}${msg.mediaUrl}`);
+                const fileRes = await fetch(`${asset(msg.mediaUrl)}`);
                 const blob = await fileRes.blob();
                 // Get original filename from mediaUrl or content
                 const filename = msg.content
@@ -2021,7 +2022,7 @@ const MessagingPage = () => {
                 // Fallback: send as text with link
                 const saved = await sendGroupMessage(
                     token, groupId,
-                    `[Forwarded media] ${BASE}${msg.mediaUrl}`,
+                    `[Forwarded media] ${asset(msg.mediaUrl)}`,
                     null);
                 saved.eventType = 'MESSAGE';
                 await fetch(`${BASE}/api/groups/${groupId}/broadcast`, {
@@ -2096,7 +2097,7 @@ const MessagingPage = () => {
     if (['IMAGE', 'VIDEO', 'FILE'].includes(msg.messageType)
             && msg.mediaUrl) {
         try {
-            const fileRes = await fetch(`${BASE}${msg.mediaUrl}`);
+            const fileRes = await fetch(`${asset(msg.mediaUrl)}`);
             const blob = await fileRes.blob();
             const filename = msg.content
                 || msg.mediaUrl.split('/').pop() || 'file';
@@ -2118,7 +2119,7 @@ const MessagingPage = () => {
             const { sendMessage: sendMsg } = await import(
                 '../../api/messagingApi');
             await sendMsg(token, convId,
-                `[Forwarded media] ${BASE}${msg.mediaUrl}`, null);
+                `[Forwarded media] ${asset(msg.mediaUrl)}`, null);
         }
         return;
     }
@@ -2199,7 +2200,7 @@ const MessagingPage = () => {
     };
 
     const renderMedia = (msg, isOwn) => {
-        const url  = msg.mediaUrl ? `${BASE}${msg.mediaUrl}` : null;
+        const url  = msg.mediaUrl ? `${asset(msg.mediaUrl)}` : null;
         const type = msg.messageType || msg.mediaType;
         if (!url) return (
             <div style={M.msgBubble(isOwn)}>
@@ -2635,7 +2636,7 @@ const MessagingPage = () => {
                                         flexShrink: 0 }}>
                                         {previewGroup.avatarUrl ? (
                                             <img
-                                                src={`${BASE}${previewGroup.avatarUrl}`}
+                                                src={`${asset(previewGroup.avatarUrl)}`}
                                                 alt="g"
                                                 style={{ width: '100%',
                                                     height: '100%',
@@ -2847,7 +2848,7 @@ const MessagingPage = () => {
                                                 fontSize: '20px', overflow: 'hidden',
                                                 flexShrink: 0, cursor: 'pointer' }}>
                                             {activeGroup?.avatarUrl ? (
-                                                <img src={`${BASE}${activeGroup.avatarUrl}`}
+                                                <img src={`${asset(activeGroup.avatarUrl)}`}
                                                     alt="g" style={{ width: '100%',
                                                         height: '100%', objectFit: 'cover' }} />
                                             ) : '👥'}
@@ -3279,7 +3280,7 @@ const MessagingPage = () => {
                                                                     `/user/${msg.senderUsername}`}>
                                                                     {msg.senderProfilePicture ? (
                                                                         <img
-                                                                            src={`${BASE}${msg.senderProfilePicture}`}
+                                                                            src={`${asset(msg.senderProfilePicture)}`}
                                                                             alt={msg.senderUsername}
                                                                             style={{ width: '100%', height: '100%',
                                                                                 objectFit: 'cover' }} />
@@ -3433,7 +3434,7 @@ const MessagingPage = () => {
                                                                                     cursor: 'default', flexShrink: 0 }}>
                                                                                     {r.profilePictureUrl ? (
                                                                                         <img
-                                                                                            src={`${BASE}${r.profilePictureUrl}`}
+                                                                                            src={`${asset(r.profilePictureUrl)}`}
                                                                                             alt={r.username}
                                                                                             style={{ width: '100%',
                                                                                                 height: '100%',
@@ -4130,7 +4131,7 @@ const MessagingPage = () => {
                                                                         `/user/${msg.senderUsername}`}>
                                                                         {msg.senderProfilePicture ? (
                                                                             <img
-                                                                                src={`${BASE}${msg.senderProfilePicture}`}
+                                                                                src={`${asset(msg.senderProfilePicture)}`}
                                                                                 alt={msg.senderUsername}
                                                                                 style={{ width: '100%', height: '100%',
                                                                                     objectFit: 'cover' }} />
@@ -4815,7 +4816,7 @@ const MessagingPage = () => {
                                                 flexShrink: 0 }}>
                                                 {invitePreview.avatarUrl ? (
                                                     <img
-                                                        src={`${BASE}${invitePreview.avatarUrl}`}
+                                                        src={`${asset(invitePreview.avatarUrl)}`}
                                                         alt="group"
                                                         style={{ width: '100%',
                                                             height: '100%',
@@ -5175,7 +5176,7 @@ const MessagingPage = () => {
                                                 flexShrink: 0 }}>
                                                 {item.avatar ? (
                                                     <img
-                                                        src={`${BASE}${item.avatar}`}
+                                                        src={`${asset(item.avatar)}`}
                                                         alt={item.name}
                                                         style={{ width: '100%',
                                                             height: '100%',
@@ -5397,7 +5398,7 @@ const MessagingPage = () => {
                                             overflow: 'hidden',
                                             flexShrink: 0 }}>
                                             {item.avatar ? (
-                                                <img src={`${BASE}${item.avatar}`}
+                                                <img src={`${asset(item.avatar)}`}
                                                     alt={item.name}
                                                     style={{ width: '100%',
                                                         height: '100%',
@@ -5585,7 +5586,7 @@ const MessagingPage = () => {
                                             color: 'var(--primary)',
                                             overflow: 'hidden', flexShrink: 0 }}>
                                             {item.avatar ? (
-                                                <img src={`${BASE}${item.avatar}`}
+                                                <img src={`${asset(item.avatar)}`}
                                                     alt={item.name}
                                                     style={{ width: '100%', height: '100%',
                                                         objectFit: 'cover' }} />

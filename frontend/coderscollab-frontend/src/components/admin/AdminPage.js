@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 // src/components/admin/AdminPage.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -20,7 +21,7 @@ import Sidebar from '../common/Sidebar';
 import VerifiedBadge from '../common/VerifiedBadge';
 import ConfirmModal from '../common/ConfirmModal';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const timeAgo = (d) => {
     if (!d) return '';
@@ -510,7 +511,7 @@ const DashboardTab = ({ token }) => {
                                 fontSize: '14px', fontWeight: '700', color: '#fff',
                                 overflow: 'hidden', flexShrink: 0 }}>
                                 {profilePictureUrl ? (
-                                    <img src={`${BASE}${profilePictureUrl}`}
+                                    <img src={`${asset(profilePictureUrl)}`}
                                         alt={username}
                                         style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                 ) : username?.[0]?.toUpperCase()}
@@ -653,7 +654,7 @@ const UsersTab = ({ token }) => {
                                 flexShrink: 0 }}>
                                 {u.profilePictureUrl ? (
                                     <img
-                                        src={`${BASE}${u.profilePictureUrl}`}
+                                        src={`${asset(u.profilePictureUrl)}`}
                                         alt={u.username}
                                         style={{ width: '100%',
                                             height: '100%',
@@ -1336,7 +1337,7 @@ const CommentsTab = ({ token }) => {
                                         overflow: 'hidden', flexShrink: 0
                                     }}>
                                         {c.postProfilePictureUrl ? (
-                                            <img src={`${BASE}${c.postProfilePictureUrl}`}
+                                            <img src={`${asset(c.postProfilePictureUrl)}`}
                                                 alt="" style={{ width: '100%', height: '100%',
                                                     objectFit: 'cover' }} />
                                         ) : c.postUsername?.[0]?.toUpperCase()}
@@ -1532,7 +1533,7 @@ const GroupsTab = ({ token }) => {
                                 flexShrink: 0 }}>
                                 {g.avatarUrl ? (
                                     <img
-                                        src={`${BASE}${g.avatarUrl}`}
+                                        src={`${asset(g.avatarUrl)}`}
                                         alt={g.name}
                                         style={{ width: '100%',
                                             height: '100%',
@@ -2181,7 +2182,7 @@ const ReportsTab = ({ token }) => {
                                         flexShrink: 0 }}>
                                         {groupPreviewData.avatarUrl ? (
                                             <img
-                                                src={`${BASE}${groupPreviewData.avatarUrl}`}
+                                                src={`${asset(groupPreviewData.avatarUrl)}`}
                                                 alt="group"
                                                 style={{ width: '100%',
                                                     height: '100%',

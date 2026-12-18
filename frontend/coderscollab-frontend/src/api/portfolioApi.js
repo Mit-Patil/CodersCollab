@@ -1,8 +1,9 @@
+import { API_URL } from '../config';
 // FILE: src/api/portfolioApi.js
 
 import axios from 'axios';
 
-const BASE = 'http://localhost:8080/api/portfolio';
+const BASE = `${API_URL}/api/portfolio`;
 
 const auth = (token) => ({
     headers: { Authorization: `Bearer ${token}` }

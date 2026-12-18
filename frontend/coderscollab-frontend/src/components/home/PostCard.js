@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { toggleLike, getLikeStatus, addComment,
@@ -22,7 +23,7 @@ const timeAgo = (d) => {
     return `${Math.floor(s/86400)}d ago`;
 };
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 // ── Sub-components ─────────────────────────────────────
 const Avatar = ({ url, initial, size = 38, onClick }) => (
@@ -33,7 +34,7 @@ const Avatar = ({ url, initial, size = 38, onClick }) => (
 
 const ConvRow = ({ conv, sent, loading, onShare }) => {
     const url = conv.otherProfilePicture
-        ? `${BASE}${conv.otherProfilePicture}` : null;
+        ? `${asset(conv.otherProfilePicture)}` : null;
     return (
         <div style={{ display: 'flex', alignItems: 'center',
             gap: '10px', padding: '10px',
@@ -112,7 +113,7 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
 
 
     const postAvatar = post.profilePictureUrl
-        ? `${BASE}${post.profilePictureUrl}` : null;
+        ? `${asset(post.profilePictureUrl)}` : null;
     const postInitial = post.username?.[0]?.toUpperCase() || 'U';
     const isOwner = post.username === user?.username;
 
@@ -743,7 +744,7 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
                                                             padding: '8px',
                                                             borderRadius: '10px',
                                                             border: `1px solid ${removed ? 'var(--danger)' : 'var(--border)'}` }}>
-                                                        <img src={`${BASE}${item.url}`}
+                                                        <img src={`${asset(item.url)}`}
                                                             alt={`img-${i}`}
                                                             style={{ width: '70px',
                                                                 height: '70px',
@@ -1094,7 +1095,7 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
                                         id: c.id,
                                         name: c.otherFullName || `@${c.otherUsername}`,
                                         avatar: c.otherProfilePicture
-                                            ? `${BASE}${c.otherProfilePicture}` : null,
+                                            ? `${asset(c.otherProfilePicture)}` : null,
                                         subtitle: `@${c.otherUsername}`,
                                         isVerified: c.otherIsVerified || false,
                                         time: c.lastMessageTime || 0,
@@ -1110,7 +1111,7 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
                                         id: g.id,
                                         name: g.name,
                                         avatar: g.avatarUrl
-                                            ? `${BASE}${g.avatarUrl}` : null,
+                                            ? `${asset(g.avatarUrl)}` : null,
                                         subtitle: `👥 ${g.memberCount} members`,
                                         time: g.lastMessageTime || 0,
                                         canSend: !g.onlyAdminsCanSend || g.isAdmin,

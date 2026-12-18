@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getPostById } from '../../api/postApi';
@@ -12,7 +13,7 @@ import { getMyGroups } from '../../api/groupApi';
 import PostCard from '../home/PostCard';
 
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const timeAgo = (d) => {
     if (!d) return '';
@@ -109,7 +110,7 @@ const PostPage = () => {
     );
 
     const postAvatar = post.profilePictureUrl
-        ? `${BASE}${post.profilePictureUrl}` : null;
+        ? `${asset(post.profilePictureUrl)}` : null;
 
     return (
         <div className="page">
@@ -171,7 +172,7 @@ const PostPage = () => {
                                                 setComments(p => p.filter(x => x.id !== id));
                                                 try {
                                                     const r = await fetch(
-                                                        `http://localhost:8080/api/posts/${postId}/comment-count`,
+                                                        `${API_URL}/api/posts/${postId}/comment-count`,
                                                         { headers: { Authorization: `Bearer ${token}` }});
                                                     if (r.ok) {
                                                         const data = await r.json();

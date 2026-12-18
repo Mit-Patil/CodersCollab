@@ -1,7 +1,8 @@
+import { API_URL, asset } from '../../config';
 import React from 'react';
 import * as M from '../../styles/mixins';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const toUrl = (url) => url?.startsWith('http') ? url : `https://${url}`;
 
@@ -9,7 +10,7 @@ const ProfileCard = ({ user, profile, postCount,
     followerCount, followingCount, onOpenModal }) => {
 
     const avatarUrl = profile?.profilePictureUrl
-        ? `${BASE}${profile.profilePictureUrl}` : null;
+        ? `${asset(profile.profilePictureUrl)}` : null;
     const initials = user?.username?.[0]?.toUpperCase() || 'U';
 
     return (

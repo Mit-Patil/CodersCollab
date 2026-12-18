@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getFollowRequests, acceptFollowRequest,
@@ -9,7 +10,7 @@ import ConfirmModal from '../common/ConfirmModal';
 import VerifiedBadge from '../common/VerifiedBadge';
 
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const timeAgo = (d) => {
     if (!d) return '';
@@ -278,7 +279,7 @@ const TABS = [
                         flexDirection: 'column', gap: '2px' }}>
                         {notifs.map(n => {
                             const pic = n.actorProfilePicture
-                                ? `${BASE}${n.actorProfilePicture}` : null;
+                                ? `${asset(n.actorProfilePicture)}` : null;
                             return (
                                 <div key={n.id}
                                     onClick={() => markOneRead(n)}
@@ -398,7 +399,7 @@ const TABS = [
                             flexDirection: 'column', gap: '10px' }}>
                             {filteredReqs.map(req => {
                                 const url = req.profilePictureUrl
-                                    ? `${BASE}${req.profilePictureUrl}` : null;
+                                    ? `${asset(req.profilePictureUrl)}` : null;
                                 const busy = actionLoading[req.userId];
                                 return (
                                     <div key={req.userId}

@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -12,7 +13,7 @@ import * as M from '../../styles/mixins';
 import ConfirmModal from '../common/ConfirmModal';
 import VerifiedBadge from '../common/VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 // ── CDN scripts ────────────────────────────────────────────────────────────
 const CDN = {
@@ -336,7 +337,7 @@ const SharePortfolioModal = ({ project, username, onClose, inline=false }) => {
     .map(c => ({ type:'conv', id:c.id,
         name: c.otherFullName||`@${c.otherUsername}`,
         sub: `@${c.otherUsername}`,
-        avatar: c.otherProfilePicture ? `${BASE}${c.otherProfilePicture}` : null,
+        avatar: c.otherProfilePicture ? `${asset(c.otherProfilePicture)}` : null,
         time: new Date(c.lastMessageTime||0),
         isVerified: c.otherIsVerified || false }));
 
@@ -344,7 +345,7 @@ const SharePortfolioModal = ({ project, username, onClose, inline=false }) => {
             .filter(g => !q || g.name?.toLowerCase().includes(q))
             .map(g => ({ type:'group', id:g.id, name:g.name,
                 sub: `👥 ${g.memberCount||0} members`,
-                avatar: g.avatarUrl ? `${BASE}${g.avatarUrl}` : null,
+                avatar: g.avatarUrl ? `${asset(g.avatarUrl)}` : null,
                 time: new Date(g.lastMessageTime||0),
                 adminsOnly: g.onlyAdminsCanSend && !g.isAdmin }));
 

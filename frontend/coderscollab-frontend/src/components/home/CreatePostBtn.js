@@ -1,10 +1,11 @@
+import { API_URL, asset } from '../../config';
 // FILE: src/components/home/CreatePostBtn.jsx
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getProfile } from '../../api/profileApi';
 import * as M from '../../styles/mixins';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const CreatePostBtn = () => {
     const { user, token } = useAuth();
@@ -15,7 +16,7 @@ const CreatePostBtn = () => {
         getProfile(token)
             .then(p => {
                 if (p?.profilePictureUrl)
-                    setAvatarUrl(`${BASE}${p.profilePictureUrl}`);
+                    setAvatarUrl(`${asset(p.profilePictureUrl)}`);
             })
             .catch(() => {});
     }, [token]);

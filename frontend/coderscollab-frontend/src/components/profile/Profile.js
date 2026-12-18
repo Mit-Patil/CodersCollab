@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getProfile, updateProfile,
@@ -8,7 +9,7 @@ import PostCard from '../home/PostCard';
 import FollowListModal from '../common/FollowListModal';
 import * as M from '../../styles/mixins';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 const toUrl = (url) => url?.startsWith('http') ? url : `https://${url}`;
 
 const FIELDS = [
@@ -68,7 +69,7 @@ const Profile = () => {
         const t = setTimeout(async () => {
             try {
                 const r = await fetch(
-                    `http://localhost:8080/api/auth/check-username?username=${username}`);
+                    `${API_URL}/api/auth/check-username?username=${username}`);
                 const d = await r.json();
                 setUsernameAvailable(d.available);
             } catch { setUsernameAvailable(null); }
@@ -109,7 +110,7 @@ const Profile = () => {
         if (!accountForm.newUsername.trim()) return;
         setAccountSaving(true); setAccountError(''); setAccountMsg('');
         try {
-            const r = await fetch('http://localhost:8080/api/auth/complete-profile', {
+            const r = await fetch(`${API_URL}/api/auth/complete-profile`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -139,7 +140,7 @@ const Profile = () => {
         }
         setAccountSaving(true); setAccountError(''); setAccountMsg('');
         try {
-            const r = await fetch('http://localhost:8080/api/auth/change-password', {
+            const r = await fetch(`${API_URL}/api/auth/change-password`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -209,7 +210,7 @@ const Profile = () => {
     };
 
     const avatarUrl = profile?.profilePictureUrl
-        ? `${BASE}${profile.profilePictureUrl}` : null;
+        ? `${asset(profile.profilePictureUrl)}` : null;
 
     if (loading) return (
         <div className="page" style={{ display: 'flex',

@@ -1,3 +1,4 @@
+import { API_URL } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { registerUser, loginUser } from '../../api/authApi';
@@ -72,7 +73,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
             const t = setTimeout(async () => {
                 try {
                     const r = await fetch(
-                        `http://localhost:8080/api/auth/check-username?username=${username}`);
+                        `${API_URL}/api/auth/check-username?username=${username}`);
                     const d = await r.json();
                     setUsernameAvailable(d.available);
                 } catch { setUsernameAvailable(null); }
@@ -485,7 +486,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
 
                         {/* OAuth Buttons */}
                         <div style={{ marginBottom: '1.5rem' }}>
-                            <a href="http://localhost:8080/oauth2/authorization/github"
+                            <a href={`${API_URL}/oauth2/authorization/github`}
                                 style={{
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     gap: '10px', width: '100%', padding: '11px',
@@ -502,7 +503,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
                                 Continue with GitHub
                             </a>
 
-                            <a href="http://localhost:8080/oauth2/authorization/google"
+                            <a href={`${API_URL}/oauth2/authorization/google`}
                                 style={{
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     gap: '10px', width: '100%', padding: '11px',
@@ -888,7 +889,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
                                         setAppealSending(true);
                                         try {
                                         const res = await fetch(
-                                            'http://localhost:8080/api/reports/appeal',
+                                            `${API_URL}/api/reports/appeal`,
                                             {
                                                 method: 'POST',
                                                 headers: {

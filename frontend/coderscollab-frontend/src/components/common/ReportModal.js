@@ -1,7 +1,8 @@
+import { API_URL } from '../../config';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const REASONS = [
     'Spam', 'Harassment', 'Hate Speech',

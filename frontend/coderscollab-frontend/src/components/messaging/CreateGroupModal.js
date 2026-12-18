@@ -1,9 +1,10 @@
+import { API_URL, asset } from '../../config';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { createGroup } from '../../api/groupApi';
 import VerifiedBadge from '../common/VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const CreateGroupModal = ({ onClose, onCreated }) => {
     const { token } = useAuth();
@@ -257,7 +258,7 @@ const CreateGroupModal = ({ onClose, onCreated }) => {
                                         flexShrink: 0 }}>
                                         {m.profilePictureUrl ? (
                                             <img
-                                                src={`${BASE}${m.profilePictureUrl}`}
+                                                src={`${asset(m.profilePictureUrl)}`}
                                                 alt={m.username}
                                                 style={{ width: '100%',
                                                     height: '100%',
@@ -338,7 +339,7 @@ const CreateGroupModal = ({ onClose, onCreated }) => {
                                         flexShrink: 0 }}>
                                         {u.profilePictureUrl ? (
                                             <img
-                                                src={`${BASE}${u.profilePictureUrl}`}
+                                                src={`${asset(u.profilePictureUrl)}`}
                                                 alt={u.username}
                                                 style={{ width: '100%',
                                                     height: '100%',

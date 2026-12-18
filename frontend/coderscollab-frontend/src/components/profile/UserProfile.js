@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 // FILE: src/components/profile/UserProfile.jsx
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -12,7 +13,7 @@ import VerifiedBadge from '../common/VerifiedBadge';
 import ReportModal from '../common/ReportModal';
 
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 const toUrl = (url) => url?.startsWith('http') ? url : `https://${url}`;
 
 const FollowBtn = ({ isFollowing, isPending, loading, onClick }) => {
@@ -141,7 +142,7 @@ const UserProfile = () => {
     };
 
     const avatarUrl = profile?.profilePictureUrl
-        ? `${BASE}${profile.profilePictureUrl}` : null;
+        ? `${asset(profile.profilePictureUrl)}` : null;
     const initials = profile?.username?.[0]?.toUpperCase() || 'U';
     const isPrivateLocked = (profile?.privateAccount ?? profile?.isPrivate)
         && !isOwnProfile && !isFollowing;

@@ -1,9 +1,10 @@
+import { API_URL } from '../../config';
 // FILE: src/components/auth/CompleteProfile.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const CompleteProfile = () => {
     const [searchParams] = useSearchParams();

@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import axios from 'axios';
 
@@ -27,7 +28,7 @@ export const AuthProvider = ({ children }) => {
 
         localStorage.setItem('cc_token', oauthToken);
 
-        fetch('http://localhost:8080/api/profile', {
+        fetch(`${API_URL}/api/profile`, {
             headers: { Authorization: `Bearer ${oauthToken}` }
         })
         .then(r => r.json())
@@ -50,7 +51,7 @@ export const AuthProvider = ({ children }) => {
         if (!token || !user) return;
         if (user.id && user.role) return;
 
-        fetch('http://localhost:8080/api/profile', {
+        fetch(`${API_URL}/api/profile`, {
             headers: { Authorization: `Bearer ${token}` }
         })
         .then(r => r.json())
@@ -81,7 +82,7 @@ export const AuthProvider = ({ children }) => {
 
     const logout = async () => {
         try {
-            const res = await fetch('http://localhost:8080/api/auth/logout', {
+            const res = await fetch(`${API_URL}/api/auth/logout`, {
                 method: 'POST',
                 credentials: 'include',
             });

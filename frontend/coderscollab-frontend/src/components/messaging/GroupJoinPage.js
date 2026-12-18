@@ -1,6 +1,7 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const GroupJoinPage = () => {
     const { token } = useAuth();
@@ -171,7 +172,7 @@ const GroupJoinPage = () => {
                                 fontSize: '36px', overflow: 'hidden',
                                 margin: '0 auto 16px' }}>
                                 {group.avatarUrl ? (
-                                    <img src={`${BASE}${group.avatarUrl}`}
+                                    <img src={`${asset(group.avatarUrl)}`}
                                         alt="group"
                                         style={{ width: '100%',
                                             height: '100%',

@@ -1,6 +1,7 @@
+import { API_URL } from '../config';
 import axios from 'axios';
 
-const BASE_URL = 'http://localhost:8080/api/profile';
+const BASE_URL = `${API_URL}/api/profile`;
 
 const getAuthHeader = (token) => ({
     headers: { Authorization: `Bearer ${token}` }

@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 // REPLACE the entire ImageCarousel.jsx:
 
 import React, { useState, useRef } from 'react';
@@ -11,7 +12,7 @@ const ImageCarousel = ({ imageUrls, height = '400px' }) => {
 
     if (!imageUrls || imageUrls.length === 0) return null;
 
-    const BASE = 'http://localhost:8080';
+    const BASE = `${API_URL}`;
 
     const goTo = (idx) => {
         if (idx < 0 || idx >= imageUrls.length) return;
@@ -48,7 +49,7 @@ const ImageCarousel = ({ imageUrls, height = '400px' }) => {
             <div style={{ width: '100%', height, overflow: 'hidden',
                 background: '#000', display: 'flex',
                 alignItems: 'center', justifyContent: 'center' }}>
-                <img src={`${BASE}${imageUrls[0]}`} alt="post"
+                <img src={`${asset(imageUrls[0])}`} alt="post"
                     style={{ width: '100%', height: '100%',
                         objectFit: 'contain', display: 'block' }} />
             </div>
@@ -82,7 +83,7 @@ const ImageCarousel = ({ imageUrls, height = '400px' }) => {
                         width: '100%', height: '100%',
                         display: 'flex', alignItems: 'center',
                         justifyContent: 'center' }}>
-                        <img src={`${BASE}${url}`}
+                        <img src={`${asset(url)}`}
                             alt={`slide-${i}`}
                             draggable={false}
                             style={{ width: '100%', height: '100%',

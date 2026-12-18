@@ -1,6 +1,7 @@
+import { API_URL } from '../../config';
 import React, { useState } from 'react';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const ForgotPassword = () => {
     // Step 1: enter email

@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { addComment, toggleCommentLike,
@@ -8,7 +9,7 @@ import Portal from '../../utils/Portal';
 import ReportModal from './ReportModal';
 import VerifiedBadge from './VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const timeAgo = (d) => {
     if (!d) return '';
@@ -32,7 +33,7 @@ const CommentItem = ({ comment, postId, onDelete, onReplyAdded, onReplyDeleted, 
     const [showReportComment, setShowReportComment] = useState(false);
 
     const avatarUrl = comment.profilePictureUrl
-        ? `${BASE}${comment.profilePictureUrl}` : null;
+        ? `${asset(comment.profilePictureUrl)}` : null;
     const initial = comment.username?.[0]?.toUpperCase() || 'U';
     const isOwner = comment.username === user?.username;
 

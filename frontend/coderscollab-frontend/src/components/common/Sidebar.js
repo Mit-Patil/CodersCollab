@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 // FILE: src/components/common/Sidebar.jsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -10,7 +11,7 @@ import SockJS from 'sockjs-client';
 import * as M from '../../styles/mixins';
 import VerifiedBadge from '../common/VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const Sidebar = ({ active = '' }) => {
     const { user, token, logout } = useAuth();
@@ -173,7 +174,7 @@ const Sidebar = ({ active = '' }) => {
     }, []);
 
     const avatarUrl = (user?.profilePictureUrl || profile?.profilePictureUrl)
-        ? `${BASE}${user?.profilePictureUrl || profile?.profilePictureUrl}` : null;
+        ? `${asset(user?.profilePictureUrl || profile?.profilePictureUrl)}` : null;
     const isAdmin = user?.role === 'ADMIN';
     const currentPath = window.location.pathname;
 

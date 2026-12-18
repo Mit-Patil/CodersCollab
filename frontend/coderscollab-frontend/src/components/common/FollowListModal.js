@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { followUser, unfollowUser,
@@ -7,7 +8,7 @@ import ConfirmModal from './ConfirmModal';
 import VerifiedBadge from './VerifiedBadge';
 
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const FollowListModal = ({ type, userId, onClose, onCountChange }) => {
     const { token, user } = useAuth();
@@ -134,7 +135,7 @@ const FollowListModal = ({ type, userId, onClose, onCountChange }) => {
                             </p>
                         ) : filtered.map(u => {
                             const avatarUrl = u.profilePictureUrl
-                                ? `${BASE}${u.profilePictureUrl}` : null;
+                                ? `${asset(u.profilePictureUrl)}` : null;
                             const initial = u.username?.[0]?.toUpperCase() || 'U';
                             const isOwn   = u.username === user?.username;
                             const state   = getState(u);

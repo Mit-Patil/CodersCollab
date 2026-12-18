@@ -1,12 +1,13 @@
+import { API_URL, asset } from '../../config';
 import React from 'react';
 import * as M from '../../styles/mixins';
 import VerifiedBadge from '../common/VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const UserCard = ({ user, counts, followLoading, onFollow }) => {
     const avatarUrl = user.profilePictureUrl
-        ? `${BASE}${user.profilePictureUrl}` : null;
+        ? `${asset(user.profilePictureUrl)}` : null;
     const initial = user.username?.[0]?.toUpperCase() || 'U';
     const c = counts[user.id] || { followers: 0, following: 0 };
 

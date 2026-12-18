@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getAllPosts, getFeaturedPosts } from '../../api/postApi';
@@ -7,7 +8,7 @@ import * as M from '../../styles/mixins';
 import { followUser, unfollowUser, getFollowStatus } from '../../api/followerApi';
 import VerifiedBadge from '../common/VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 
 const CollabDevRow = ({ dev, token }) => {
@@ -17,7 +18,7 @@ const CollabDevRow = ({ dev, token }) => {
     });
     const [followLoading, setFollowLoading] = useState(false);
     const avatar = dev.profilePictureUrl
-        ? `${BASE}${dev.profilePictureUrl}` : null;
+        ? `${asset(dev.profilePictureUrl)}` : null;
 
 
     useEffect(() => {

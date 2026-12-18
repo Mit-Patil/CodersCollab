@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef,
     useImperativeHandle, forwardRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -10,7 +11,7 @@ import {
 import * as M from '../../styles/mixins';
 import VerifiedBadge from '../common/VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 // ── Add Member Search (admin only) ─────────────────────
 const AddMemberSearch = ({ token, groupId, currentMembers,
@@ -118,7 +119,7 @@ const AddMemberSearch = ({ token, groupId, currentMembers,
                                 overflow: 'hidden', flexShrink: 0 }}>
                                 {u.profilePictureUrl ? (
                                     <img
-                                        src={`${BASE}${u.profilePictureUrl}`}
+                                        src={`${asset(u.profilePictureUrl)}`}
                                         alt={u.username}
                                         style={{ width: '100%',
                                             height: '100%',
@@ -248,7 +249,7 @@ const MemberRow = ({ m, isAdmin, currentUserId, currentUsername,
                     cursor: 'pointer' }}>
                 <div style={M.getAvatar(38,
                     m.profilePictureUrl
-                        ? `${BASE}${m.profilePictureUrl}` : null)}>
+                        ? `${asset(m.profilePictureUrl)}` : null)}>
                     {!m.profilePictureUrl
                         && m.username?.[0]?.toUpperCase()}
                 </div>
@@ -439,7 +440,7 @@ const GroupInfoPanel = forwardRef(({ group, wsEvent, onClose,
             });
 
             // Step 2: Fetch real profile in background and update
-            fetch(`http://localhost:8080/api/profile/${username}`, {
+            fetch(`${API_URL}/api/profile/${username}`, {
                 headers: { Authorization: `Bearer ${token}` }
             })
             .then(r => r.json())
@@ -825,7 +826,7 @@ const GroupInfoPanel = forwardRef(({ group, wsEvent, onClose,
                         margin: '0 auto 12px',
                         overflow: 'hidden', fontSize: '28px' }}>
                         {group.avatarUrl ? (
-                            <img src={`${BASE}${group.avatarUrl}`}
+                            <img src={`${asset(group.avatarUrl)}`}
                                 alt="group"
                                 style={{ width: '100%',
                                     height: '100%',
@@ -857,7 +858,7 @@ const GroupInfoPanel = forwardRef(({ group, wsEvent, onClose,
                                                 objectFit: 'cover' }} />
                                     ) : group.avatarUrl ? (
                                         <img
-                                            src={`${BASE}${group.avatarUrl}`}
+                                            src={`${asset(group.avatarUrl)}`}
                                             alt="avatar"
                                             style={{ width: '100%',
                                                 height: '100%',
@@ -1210,7 +1211,7 @@ const GroupInfoPanel = forwardRef(({ group, wsEvent, onClose,
                                         cursor: 'pointer' }}>
                                     <div style={M.getAvatar(38,
                                         r.profilePictureUrl
-                                            ? `http://localhost:8080${r.profilePictureUrl}`
+                                            ? `${asset(r.profilePictureUrl)}`
                                             : null)}>
                                         {!r.profilePictureUrl
                                             && r.username?.[0]?.toUpperCase()}

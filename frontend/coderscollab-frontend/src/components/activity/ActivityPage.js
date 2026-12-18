@@ -1,3 +1,4 @@
+import { API_URL, asset } from '../../config';
 // FILE: src/components/activity/ActivityPage.jsx
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -6,7 +7,7 @@ import * as M from '../../styles/mixins';
 import ConfirmModal from '../common/ConfirmModal';
 import VerifiedBadge from '../common/VerifiedBadge';
 
-const BASE = 'http://localhost:8080';
+const BASE = `${API_URL}`;
 
 const timeAgo = (d) => {
     if (!d) return '';
@@ -37,7 +38,7 @@ const stripCaption = (content) => {
 const LikedCard = ({ post, onClick }) => {
     const [hovered, setHovered] = useState(false);
     const avatar = post.profilePictureUrl
-        ? `${BASE}${post.profilePictureUrl}` : null;
+        ? `${asset(post.profilePictureUrl)}` : null;
 
     return (
         <div
@@ -60,7 +61,7 @@ const LikedCard = ({ post, onClick }) => {
             {/* Thumbnail — image if available, else code/text preview */}
             {post.imageUrls?.length > 0 ? (
                 <img
-                    src={`${BASE}${post.imageUrls[0]}`}
+                    src={`${asset(post.imageUrls[0])}`}
                     alt="post"
                     style={{ width: '100%', height: '100%',
                         objectFit: 'cover', display: 'block' }}/>
@@ -149,7 +150,7 @@ const LikedCard = ({ post, onClick }) => {
 // ── Comment row — small post + comment side by side ───────────────────────
 const CommentRow = ({ comment, onNavigate, onDelete, deleting }) => {
     const postAvatar = comment.postProfilePictureUrl
-        ? `${BASE}${comment.postProfilePictureUrl}` : null;
+        ? `${asset(comment.postProfilePictureUrl)}` : null;
 
     return (
         <div style={{

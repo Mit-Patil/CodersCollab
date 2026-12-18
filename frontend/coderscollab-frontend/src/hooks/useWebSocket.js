@@ -1,8 +1,9 @@
+import { API_URL } from '../config';
 import { useEffect, useRef, useCallback } from 'react';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 
-const WS_URL = 'http://localhost:8080/ws';
+const WS_URL = `${API_URL}/ws`;
 
 export const USER_INBOX_TOPIC = (uid)   => `/topic/user/${uid}/inbox`;
 export const CONV_TOPIC       = (cid)   => `/topic/conversation/${cid}`;
