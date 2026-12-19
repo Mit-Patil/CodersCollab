@@ -1,6 +1,7 @@
 import { API_URL, asset } from '../../config';
 // FILE: src/components/common/Sidebar.jsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import useIsMobile from '../../hooks/useIsMobile';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getProfile } from '../../api/profileApi';
@@ -173,6 +174,9 @@ const Sidebar = ({ active = '' }) => {
         }
     }, []);
 
+    const isMobile = useIsMobile();
+    const [moreOpen, setMoreOpen] = useState(false);
+
     const avatarUrl = (user?.profilePictureUrl || profile?.profilePictureUrl)
         ? `${asset(user?.profilePictureUrl || profile?.profilePictureUrl)}` : null;
     const isAdmin = user?.role === 'ADMIN';
@@ -232,6 +236,108 @@ const Sidebar = ({ active = '' }) => {
         }
         window.location.href = item.path;
     };
+
+    if (isMobile) {
+        const plusIcon = (
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
+            </svg>
+        );
+        const bar = [
+            NAV[0], NAV[1],
+            { label: 'Create', path: '/create-post', icon: plusIcon },
+            NAV[2], NAV[3],
+        ];
+        const more = NAV.filter(n => !bar.includes(n));
+        const rowStyle = {
+            display: 'flex', alignItems: 'center', gap: '14px',
+            padding: '12px 10px', borderRadius: 'var(--radius-lg)',
+            color: 'var(--text-primary)', fontSize: '15px', cursor: 'pointer',
+        };
+        return (
+            <>
+                {moreOpen && (
+                    <div onClick={() => setMoreOpen(false)}
+                        style={{ position: 'fixed', inset: 0, zIndex: 998, background: 'rgba(0,0,0,0.5)' }}>
+                        <div onClick={e => e.stopPropagation()}
+                            style={{
+                                position: 'absolute', left: 0, right: 0,
+                                bottom: 'calc(60px + env(safe-area-inset-bottom))',
+                                background: 'var(--card-bg-solid)',
+                                borderTop: '1px solid var(--border)',
+                                padding: '8px 12px 12px', maxHeight: '70vh', overflowY: 'auto',
+                            }}>
+                            <div style={rowStyle}
+                                onClick={() => { window.location.href = `/user/${user?.username}`; }}>
+                                <div style={M.getAvatar(30, avatarUrl)}>
+                                    {!avatarUrl && user?.username?.[0]?.toUpperCase()}
+                                </div>
+                                <span>My profile</span>
+                            </div>
+                            {more.map(item => (
+                                <div key={item.label} style={rowStyle} onClick={() => handleNavClick(item)}>
+                                    {item.icon}<span>{item.label}</span>
+                                </div>
+                            ))}
+                            <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
+                                <span>{isDark ? '🌙 Dark mode' : '☀️ Light mode'}</span>
+                                <button
+                                    className={`theme-toggle ${!isDark ? 'active' : ''}`}
+                                    onClick={toggleTheme} />
+                            </div>
+                            <div style={{ ...rowStyle, color: 'var(--danger)' }} onClick={logout}>
+                                <span>Log out</span>
+                            </div>
+                        </div>
+                    </div>
+                )}
+                <nav style={{
+                    position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 999,
+                    height: 'calc(60px + env(safe-area-inset-bottom))',
+                    paddingBottom: 'env(safe-area-inset-bottom)',
+                    display: 'flex', background: 'var(--card-bg-solid)',
+                    borderTop: '1px solid var(--border)',
+                }}>
+                    {bar.map(item => {
+                        const on = isActiveItem(item);
+                        return (
+                            <div key={item.label} onClick={() => handleNavClick(item)}
+                                style={{
+                                    flex: 1, display: 'flex', flexDirection: 'column',
+                                    alignItems: 'center', justifyContent: 'center', gap: '2px',
+                                    color: on ? 'var(--primary)' : 'var(--text-secondary)',
+                                    fontSize: '10px', cursor: 'pointer', position: 'relative',
+                                }}>
+                                <div style={{ position: 'relative', display: 'flex' }}>
+                                    {item.icon}
+                                    {item.badge > 0 && (
+                                        <div style={{
+                                            position: 'absolute', top: '-6px', right: '-8px',
+                                            background: 'var(--danger)', color: '#fff', borderRadius: '50%',
+                                            minWidth: '16px', height: '16px', fontSize: '10px', fontWeight: 700,
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                        }}>{item.badge > 99 ? '99+' : item.badge}</div>
+                                    )}
+                                </div>
+                                <span>{item.label === 'Notifications' ? 'Alerts' : item.label}</span>
+                            </div>
+                        );
+                    })}
+                    <div onClick={() => setMoreOpen(o => !o)}
+                        style={{
+                            flex: 1, display: 'flex', flexDirection: 'column',
+                            alignItems: 'center', justifyContent: 'center', gap: '2px',
+                            color: moreOpen ? 'var(--primary)' : 'var(--text-secondary)',
+                            fontSize: '10px', cursor: 'pointer',
+                        }}>
+                        <div style={{ fontSize: '22px', lineHeight: '22px' }}>⋯</div>
+                        <span>More</span>
+                    </div>
+                </nav>
+            </>
+        );
+    }
+
 
     return (
         <div style={{

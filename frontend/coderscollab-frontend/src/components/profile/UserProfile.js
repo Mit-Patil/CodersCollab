@@ -1,3 +1,4 @@
+import useIsMobile from '../../hooks/useIsMobile';
 import { API_URL, asset } from '../../config';
 // FILE: src/components/profile/UserProfile.jsx
 import React, { useState, useEffect } from 'react';
@@ -41,6 +42,7 @@ const FollowBtn = ({ isFollowing, isPending, loading, onClick }) => {
 };
 
 const UserProfile = () => {
+    const isMobile = useIsMobile();
     const { token, user } = useAuth();
     const username     = window.location.pathname.split('/').pop();
     const isOwnProfile = user?.username === username;
@@ -235,10 +237,10 @@ const UserProfile = () => {
     // ── Main layout: left profile panel + right posts feed ────────────
     return (
         <div style={{
-            display: 'flex', gap: '0',
+            display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '0',
             maxWidth: '1100px', margin: '0 auto',
             padding: '1.5rem 1rem',
-            alignItems: 'flex-start',
+            alignItems: isMobile ? 'stretch' : 'flex-start',
         }}>
             {modal && profile?.id && (
                 <FollowListModal type={modal} userId={profile.id}
@@ -248,11 +250,11 @@ const UserProfile = () => {
 
             {/* ── LEFT: sticky profile card ── */}
             <div style={{
-                width: '280px', flexShrink: 0,
-                position: 'sticky',
+                width: isMobile ? '100%' : '280px', flexShrink: 0,
+                position: isMobile ? 'static' : 'sticky',
                 top: '24px',              
                 alignSelf: 'flex-start',
-                marginRight: '1.5rem',
+                marginRight: isMobile ? 0 : '1.5rem', marginBottom: isMobile ? '1rem' : 0,
             }}>
                 <div className="card-solid" style={{ padding: '1.5rem',
                     display: 'flex', flexDirection: 'column',

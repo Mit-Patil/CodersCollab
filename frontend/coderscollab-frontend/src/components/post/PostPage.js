@@ -1,3 +1,4 @@
+import useIsMobile from '../../hooks/useIsMobile';
 import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -25,6 +26,7 @@ const timeAgo = (d) => {
 };
 
 const PostPage = () => {
+    const isMobile = useIsMobile();
     const { token, user } = useAuth();
     const postId = window.location.pathname.split('/').pop();
     const commentBottomRef = useRef(null);
@@ -127,7 +129,7 @@ const PostPage = () => {
             <div style={{ maxWidth: '1100px', margin: '0 auto',
                 padding: '0 1rem 2rem',
                 display: 'grid',
-                gridTemplateColumns: '1fr 380px',
+                gridTemplateColumns: isMobile ? '1fr' : '1fr 380px',
                 gap: '1rem', alignItems: 'start' }}>
 
                 {/* LEFT — PostCard handles everything */}
@@ -142,8 +144,8 @@ const PostPage = () => {
                 <div className="card-solid"
                     style={{ padding: 0, overflow: 'hidden',
                         display: 'flex', flexDirection: 'column',
-                        height: 'calc(100vh - 130px)',
-                        position: 'sticky', top: '68px' }}>
+                        height: isMobile ? '70vh' : 'calc(100vh - 130px)',
+                        position: isMobile ? 'static' : 'sticky', top: '68px' }}>
 
                     <div style={{ padding: '1rem 1.25rem',
                         borderBottom: '1px solid var(--border-light)' }}>

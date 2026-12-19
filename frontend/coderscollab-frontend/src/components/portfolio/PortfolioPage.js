@@ -1,3 +1,4 @@
+import useIsMobile from '../../hooks/useIsMobile';
 import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -14,8 +15,15 @@ import ConfirmModal from '../common/ConfirmModal';
 import VerifiedBadge from '../common/VerifiedBadge';
 
 const BASE = `${API_URL}`;
+const PORTFOLIO_DEBUG = new URLSearchParams(window.location.search).has('debug');
 
 // ── CDN scripts ────────────────────────────────────────────────────────────
+// "github.com/name" or "www.github.com/name" -> "https://..."; empty stays empty
+const ghHref = (u) => {
+    const s = (u || '').trim();
+    return !s ? '' : /^(https?:)?\/\//i.test(s) ? s : `https://${s}`;
+};
+
 const CDN = {
     html:       '',
     react:      `<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>\n<script src="https://unpkg.com/react@18/umd/react.development.js"></script>\n<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>`,
@@ -253,7 +261,7 @@ const Sandbox = ({ html='', css='', js='', language='html', height='100%', inter
             sandbox={isPython ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
             title="preview"
             style={{
-                width:'100%', height,
+                position:'absolute', top:0, left:0, width:'100%', height:'100%',
                 border:'none', display:'block',
                 background:'#0d1117',
                 pointerEvents: interactive ? 'auto' : 'none',
@@ -530,14 +538,14 @@ const FullScreenProject = ({ project, username, onBack }) => {
         setTimeout(() => { setMounted(true); setRan(true); }, 50);
     };
 
-    return (
+    return ReactDOM.createPortal(
         <div onMouseMove={showBar}
-            style={{position:'fixed',inset:0,zIndex:9999,background:'#0d1117'}}>
+            style={{position:'fixed',top:0,left:0,width:'100vw',height:'100dvh',zIndex:9999,background:'#0d1117',overflow:'hidden'}}>
 
             {/* Auto-hiding top bar */}
             <div style={{
                 position:'absolute',top:0,left:0,right:0,zIndex:10000,
-                display:'flex',alignItems:'center',justifyContent:'space-between',
+                display:'flex',alignItems:'center',justifyContent:'space-between', flexWrap:'wrap', gap:'6px',
                 padding:'10px 16px',
                 background:'rgba(13,17,23,0.88)',backdropFilter:'blur(10px)',
                 borderBottom:'1px solid rgba(48,54,61,0.5)',
@@ -546,7 +554,7 @@ const FullScreenProject = ({ project, username, onBack }) => {
                 transform: barVisible ? 'translateY(0)' : 'translateY(-100%)',
                 pointerEvents: barVisible ? 'auto' : 'none',
             }}>
-                <div style={{display:'flex',alignItems:'center',gap:'12px'}}>
+                <div style={{display:'flex',alignItems:'center',gap:'12px',flexWrap:'wrap',minWidth:0}}>
                     <button onClick={onBack}
                         style={{background:'transparent',border:'none',color:'#e6edf3',
                             cursor:'pointer',fontSize:'14px',padding:'4px 8px'}}>
@@ -562,9 +570,9 @@ const FullScreenProject = ({ project, username, onBack }) => {
                         {LANG_LABELS[project.language]}
                     </span>
                 </div>
-                <div style={{display:'flex',gap:'8px',alignItems:'center'}}>
+                <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap'}}>
                     {project.githubUrl && (
-                        <a href={project.githubUrl} target="_blank" rel="noreferrer"
+                        <a href={ghHref(project.githubUrl)} target="_blank" rel="noreferrer"
                             style={{fontSize:'12px',color:'#8b949e',textDecoration:'none',
                                 padding:'4px 10px',border:'1px solid #30363d',borderRadius:'6px'}}>
                             GitHub ↗
@@ -594,6 +602,12 @@ const FullScreenProject = ({ project, username, onBack }) => {
                 </div>
             </div>
 
+            {PORTFOLIO_DEBUG && (
+                <div style={{position:'absolute',bottom:6,left:6,zIndex:10001,background:'#000c',color:'#0f0',
+                    font:'11px monospace',padding:'4px 6px',pointerEvents:'none',whiteSpace:'pre'}}>
+                    {`inner ${window.innerWidth}x${window.innerHeight}  dpr ${window.devicePixelRatio}\nvisual ${Math.round(window.visualViewport?.width||0)}x${Math.round(window.visualViewport?.height||0)}  scale ${window.visualViewport?.scale}`}
+                </div>
+            )}
             {/* Full iframe */}
             <div style={{position:'absolute',inset:0}}>
                 {needsRun && !ran && (
@@ -662,7 +676,8 @@ const FullScreenProject = ({ project, username, onBack }) => {
                 </div>,
                 document.body
             )}
-        </div>
+        </div>,
+        document.body
     );
 };
 
@@ -765,7 +780,7 @@ const ProjectCard = ({ project, username, onOpen, isOwner, onEdit, onDelete, onT
                     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'6px',flexWrap:'wrap'}}>
                         <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
                             {project.githubUrl && (
-                                <a href={project.githubUrl} target="_blank" rel="noreferrer"
+                                <a href={ghHref(project.githubUrl)} target="_blank" rel="noreferrer"
                                     onClick={e=>e.stopPropagation()}
                                     style={{fontSize:'12px',color:'var(--text-muted,#8b949e)',
                                         textDecoration:'none',padding:'3px 10px',
@@ -805,6 +820,8 @@ const ProjectCard = ({ project, username, onOpen, isOwner, onEdit, onDelete, onT
 const EditorModal = ({ project, onSave, onClose }) => {
     const isEdit  = !!project?.id;
     const initLang = project?.language||'html';
+    const isMobile = useIsMobile();
+    const [pane, setPane] = useState('code');
     const [title, setTitle] = useState(project?.title||'');
     const [desc,  setDesc]  = useState(project?.description||'');
     const [stack, setStack] = useState(project?.techStack||'');
@@ -854,7 +871,7 @@ const EditorModal = ({ project, onSave, onClose }) => {
         try {
             await onSave({
                 title:title.trim(), description:desc.trim(),
-                techStack:stack.trim(), githubUrl:gh.trim(),
+                techStack:stack.trim(), githubUrl:ghHref(gh),
                 demoHtml:html, demoCss:css, demoJs:js,
                 language:lang, published:pub,
                 displayOrder:project?.displayOrder||0,
@@ -863,11 +880,11 @@ const EditorModal = ({ project, onSave, onClose }) => {
         } finally { setSaving(false); }
     };
 
-    return (
+    return ReactDOM.createPortal(
         <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.9)',
-            zIndex:2000,display:'flex',alignItems:'center',justifyContent:'center',padding:'8px'}}>
+            zIndex:2000,display:'flex',alignItems:'center',justifyContent:'center',padding:isMobile ? 0 : '8px'}}>
             <div style={{background:'#13171f',border:'1px solid #30363d',borderRadius:'12px',
-                width:'100%',height:'100%',maxWidth:'1400px',maxHeight:'97vh',
+                width:'100%',height:'100%',maxWidth:'1400px',maxHeight:isMobile ? '100dvh' : '97vh',
                 display:'flex',flexDirection:'column',overflow:'hidden'}}>
 
                 {/* Top bar */}
@@ -876,14 +893,14 @@ const EditorModal = ({ project, onSave, onClose }) => {
                     <input value={title} onChange={e=>setTitle(e.target.value)}
                         placeholder="Project title *"
                         style={{fontSize:'14px',fontWeight:'600',background:'transparent',
-                            border:'none',color:'#e6edf3',outline:'none',minWidth:'160px'}}/>
+                            border:'none',color:'#e6edf3',outline:'none',minWidth:isMobile ? '100%' : '160px'}}/>
                     <div style={{width:'1px',height:'20px',background:'#30363d'}}/>
                     <input value={stack} onChange={e=>setStack(e.target.value)} placeholder="Tech stack"
                         style={{fontSize:'12px',background:'#161b22',border:'1px solid #30363d',
-                            borderRadius:'6px',color:'#e6edf3',outline:'none',padding:'4px 10px',width:'140px'}}/>
+                            borderRadius:'6px',color:'#e6edf3',outline:'none',padding:'4px 10px',width:isMobile ? 'auto' : '140px',flex:isMobile ? '1 1 120px' : 'none',minWidth:0}}/>
                     <input value={gh} onChange={e=>setGh(e.target.value)} placeholder="GitHub URL"
                         style={{fontSize:'12px',background:'#161b22',border:'1px solid #30363d',
-                            borderRadius:'6px',color:'#e6edf3',outline:'none',padding:'4px 10px',width:'140px'}}/>
+                            borderRadius:'6px',color:'#e6edf3',outline:'none',padding:'4px 10px',width:isMobile ? 'auto' : '140px',flex:isMobile ? '1 1 120px' : 'none',minWidth:0}}/>
                     <select value={lang} onChange={e=>changeLang(e.target.value)}
                         style={{fontSize:'12px',padding:'4px 10px',background:'#161b22',color:'#e6edf3',
                             border:'1px solid #30363d',borderRadius:'6px',outline:'none',cursor:'pointer'}}>
@@ -908,10 +925,21 @@ const EditorModal = ({ project, onSave, onClose }) => {
                     </div>
                 </div>
 
+                {isMobile && (
+                    <div style={{display:'flex',flexShrink:0,borderBottom:'1px solid #21262d'}}>
+                        {[['code','✏️ Code'],['preview','▶ Output']].map(([k,l])=>(
+                            <button key={k} onClick={()=>setPane(k)}
+                                style={{flex:1,padding:'10px',fontSize:'13px',fontWeight:600,border:'none',
+                                    background:pane===k?'#161b22':'transparent',
+                                    color:pane===k?'#fff':'#8b949e',cursor:'pointer',
+                                    borderBottom:pane===k?'2px solid #378ADD':'2px solid transparent'}}>{l}</button>
+                        ))}
+                    </div>
+                )}
                 {/* Two panels */}
                 <div style={{display:'flex',flex:1,overflow:'hidden',minHeight:0}}>
                     {/* Left: editor */}
-                    <div style={{width:'50%',display:'flex',flexDirection:'column',borderRight:'1px solid #21262d'}}>
+                    <div style={{width:isMobile ? '100%' : '50%',minWidth:0,display:isMobile && pane!=='code' ? 'none' : 'flex',flexDirection:'column',borderRight:isMobile ? 'none' : '1px solid #21262d'}}>
                         <div style={{padding:'7px 12px',borderBottom:'1px solid #21262d',flexShrink:0}}>
                             <input value={desc} onChange={e=>setDesc(e.target.value)} placeholder="Short description"
                                 style={{width:'100%',fontSize:'12px',background:'transparent',border:'none',
@@ -929,7 +957,7 @@ const EditorModal = ({ project, onSave, onClose }) => {
                                 </button>
                             ))}
                             {needsRun ? (
-                                <button onClick={runPreview}
+                                <button onClick={()=>{runPreview(); if(isMobile) setPane('preview');}}
                                     style={{marginLeft:'auto',padding:'4px 16px',fontSize:'12px',
                                         fontWeight:'700',background:'#3fb950',color:'#000',
                                         border:'none',borderRadius:'6px',cursor:'pointer'}}>
@@ -955,7 +983,7 @@ const EditorModal = ({ project, onSave, onClose }) => {
                     </div>
 
                     {/* Right: preview */}
-                    <div style={{flex:1,display:'flex',flexDirection:'column',background:'#0d1117'}}>
+                    <div style={{flex:1,minWidth:0,display:isMobile && pane!=='preview' ? 'none' : 'flex',flexDirection:'column',background:'#0d1117'}}>
                         <div style={{padding:'6px 14px',borderBottom:'1px solid #21262d',
                             fontSize:'11px',color:'#484f58',flexShrink:0,
                             display:'flex',alignItems:'center',gap:'6px'}}>
@@ -973,7 +1001,7 @@ const EditorModal = ({ project, onSave, onClose }) => {
                                     </span>
                                 </div>
                             )}
-                            {previewMounted && (
+                            {previewMounted && (!isMobile || pane==='preview') && (
                                 <Sandbox key={previewKey}
                                     html={html} css={css} js={js}
                                     language={lang} height="100%" interactive={true}/>
@@ -982,7 +1010,8 @@ const EditorModal = ({ project, onSave, onClose }) => {
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 
@@ -1123,7 +1152,7 @@ const PortfolioView = ({ username, projects, isOwner, token, onProjectsChange })
                     </div>
                 ) : (
                     <div style={{display:'grid',
-                        gridTemplateColumns:'repeat(auto-fill,minmax(420px,1fr))',gap:'1.25rem'}}>
+                        gridTemplateColumns:'repeat(auto-fill,minmax(min(420px,100%),1fr))',gap:'1.25rem'}}>
                         {displayed.map(p=>(
                             <ProjectCard key={p.id} project={p} username={username}
                                 onOpen={()=>openProject(p)}

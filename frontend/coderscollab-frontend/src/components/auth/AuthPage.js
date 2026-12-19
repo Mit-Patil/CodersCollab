@@ -1,5 +1,6 @@
 import { API_URL } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
+import useIsMobile from '../../hooks/useIsMobile';
 import { useAuth } from '../../context/AuthContext';
 import { registerUser, loginUser } from '../../api/authApi';
 import { validators } from '../../utils/validators';
@@ -44,6 +45,7 @@ const CodeRain = () => {
 };
 
 const AuthPage = ({ initialTab = 'login' }) => {
+    const isMobile = useIsMobile();
     const { login } = useAuth();
     const [tab, setTab] = useState(initialTab);
     const [errors, setErrors] = useState({});
@@ -368,7 +370,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
 
                 {/* Left Panel */}
                 <div style={{ flex: 1, position: 'relative',
-                    zIndex: 2, display: 'flex',
+                    zIndex: 2, display: isMobile ? 'none' : 'flex',
                     flexDirection: 'column', justifyContent: 'center',
                     padding: '48px 48px 48px 60px' }}>
 
@@ -444,10 +446,10 @@ const AuthPage = ({ initialTab = 'login' }) => {
                 </div>
 
                 {/* Right Panel — Glass Card */}
-                <div style={{ width: '600px', flexShrink: 0,
+                <div style={{ width: isMobile ? '100%' : '600px', flexShrink: 0,
                     display: 'flex', alignItems: 'center',
                     justifyContent: 'center',
-                    padding: '32px 152px 32px 16px',
+                    padding: isMobile ? '16px' : '32px 152px 32px 16px',
                     position: 'relative', zIndex: 3 }}>
 
                     <div style={{ width: '100%',

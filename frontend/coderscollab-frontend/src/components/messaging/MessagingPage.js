@@ -1,3 +1,4 @@
+import useIsMobile from '../../hooks/useIsMobile';
 import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef,
     useImperativeHandle, forwardRef,useCallback  } from 'react';
@@ -872,6 +873,7 @@ const MAX_MSG_LENGTH = 4000;
 // ── Main Component ──────────────────────────────────────────────────────────
 const MessagingPage = () => {
     const { token, user } = useAuth();
+    const isMobile = useIsMobile();
     const [showHeaderMenu, setShowHeaderMenu] = useState(false);
 
     const urlConvId = window.location.pathname.includes('/messages/')
@@ -2310,9 +2312,12 @@ const MessagingPage = () => {
     ];
 
     // ── Render ─────────────────────────────────────────────────────────────
+    const chatOpen = activeTab === 'groups' ? !!activeGroupId : !!activeConvId;
     return (
         <div className="page" style={{ display: 'flex',
-            flexDirection: 'column', height: '100vh',
+            flexDirection: 'column',
+            height: isMobile ? 'calc(100dvh - 60px - env(safe-area-inset-bottom))' : '100vh',
+            minHeight: isMobile ? 0 : '100vh',
             overflow: 'hidden' }}>
 
 
@@ -2343,11 +2348,11 @@ const MessagingPage = () => {
 
             <div style={{ display: 'flex', flex: 1, overflow: 'hidden',
                 maxWidth: '1200px', width: '100%',
-                margin: '0 auto', padding: '1rem', gap: '1rem' }}>
+                margin: '0 auto', padding: isMobile ? '0.5rem' : '1rem', gap: isMobile ? 0 : '1rem' }}>
 
                 {/* ── LEFT PANEL ── */}
-                <div style={{ width: '320px', flexShrink: 0,
-                    display: 'flex', flexDirection: 'column',
+                <div style={{ width: isMobile ? '100%' : '320px', flexShrink: 0,
+                    display: isMobile && chatOpen ? 'none' : 'flex', flexDirection: 'column',
                     background: 'var(--card-bg-solid)',
                     border: '1px solid var(--border)',
                     borderRadius: 'var(--radius-lg)',
@@ -2601,8 +2606,16 @@ const MessagingPage = () => {
                 </div>
 
                 {/* ── RIGHT PANEL ── */}
-                <div style={{ flex: 1, display: 'flex',
-                    gap: '0', overflow: 'hidden' }}>
+                <div style={{ flex: 1, display: isMobile && !chatOpen ? 'none' : 'flex',
+                    flexDirection: isMobile ? 'column' : 'row',
+                    gap: '0', overflow: 'hidden', minHeight: 0 }}>
+                    {isMobile && chatOpen && (
+                        <div onClick={() => { setActiveConvId(null); setActiveGroupId(null); }}
+                            style={{ padding: '8px 12px', fontSize: '14px', fontWeight: 600,
+                                color: 'var(--primary)', cursor: 'pointer', flexShrink: 0 }}>
+                            ← Chats
+                        </div>
+                    )}
 
                     <div style={{ flex: 1, display: 'flex',
                         flexDirection: 'column', overflow: 'hidden',
@@ -3652,7 +3665,7 @@ const MessagingPage = () => {
                                                                     e.target.style.height = 'auto';
                                                                 }
                                                             }}
-                                                            placeholder="Message group... (Shift+Enter for new line)"
+                                                            placeholder={isMobile ? 'Message group...' : 'Message group... (Shift+Enter for new line)'}
                                                             className="input"
                                                             style={{ width: '100%',
                                                                 fontSize: '14px',
@@ -4368,7 +4381,7 @@ const MessagingPage = () => {
                                                 }}
                                                 placeholder={editingMsg
                                                     ? 'Edit message...'
-                                                    : 'Type a message... (Shift+Enter for new line)'}
+                                                    : (isMobile ? 'Type a message...' : 'Type a message... (Shift+Enter for new line)')}
                                                 className="input"
                                                 style={{ width: '100%',
                                                     fontSize: '14px',
@@ -4423,7 +4436,8 @@ const MessagingPage = () => {
                     {/* Group Info Panel */}
                     {showGroupInfo && activeGroup && (
                         // In MessagingPage, add callback for GroupInfoPanel
-                        <GroupInfoPanel
+                        <div className="phone-overlay">
+<GroupInfoPanel
                             key={activeGroup.id}
                             ref={groupInfoPanelRef}
                             group={activeGroup}
@@ -4453,14 +4467,17 @@ const MessagingPage = () => {
                                 setActiveGroupId(null);
                                 setShowGroupInfo(false);
                             }} />
+                        </div>
                     )}
 
                     {/* Media Panel */}
                     {showMediaPanel && (
+                        <div className="phone-overlay">
                         <MediaPanel
                             messages={activeTab === 'groups' ? groupMessages : messages}
                             onClose={() => setShowMediaPanel(false)}
                             initialTab={mediaTab} />
+                        </div>
                     )}
 
                 </div>

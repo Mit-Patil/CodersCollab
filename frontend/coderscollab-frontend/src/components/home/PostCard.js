@@ -705,6 +705,8 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
                                     ? '#d4d4d4'
                                     : 'var(--text-primary)',
                                 resize: 'vertical',
+                                flexShrink: 0,
+                                minHeight: post.postType === 'CODE' ? '240px' : '120px',
                                 marginBottom: '1.25rem' }} />
 
                         {/* Image editing */}

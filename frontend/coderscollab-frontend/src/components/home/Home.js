@@ -1,3 +1,4 @@
+import useIsMobile from '../../hooks/useIsMobile';
 import { API_URL, asset } from '../../config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -113,6 +114,7 @@ const CollabDevRow = ({ dev, token }) => {
 };
 
 const Home = () => {
+    const isMobile = useIsMobile();
 
     const { token } = useAuth();
     const [posts,            setPosts]            = useState([]);
@@ -205,7 +207,7 @@ const Home = () => {
                 <div style={{
                     maxWidth: '720px',
                     margin: '0 auto',
-                    padding: '1.5rem 1.5rem',
+                    padding: isMobile ? '0.75rem' : '1.5rem 1.5rem',
                 }}>
                     <CreatePostBtn/>
 
@@ -246,7 +248,7 @@ const Home = () => {
 
 
             {/* Right panel */}
-            <div style={{ width: '330px', flexShrink: 0,
+            <div style={{ width: '330px', flexShrink: 0, display: isMobile ? 'none' : 'block',
                 padding: '1.8rem 1rem',
                 borderLeft: '1px solid var(--border)' }}>
 

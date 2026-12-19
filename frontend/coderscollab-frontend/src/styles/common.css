@@ -364,3 +364,31 @@ body {
         grid-template-columns: 1fr;
     }
 }
+
+/* phone safety net */
+@media (max-width: 768px) {
+    html, body { overflow-x: hidden; }
+    img, video { max-width: 100%; }
+    pre { max-width: 100%; overflow-x: auto; }
+    input, textarea, select { font-size: 16px; }
+}
+
+
+/* chat side panels: part of the layout on desktop, full screen on phones */
+.phone-overlay { display: contents; }
+@media (max-width: 768px) {
+    .phone-overlay {
+        display: flex;
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        bottom: calc(60px + env(safe-area-inset-bottom));
+        z-index: 900;
+        background: var(--bg);
+    }
+    .phone-overlay > div {
+        width: 100% !important;
+        height: 100% !important;
+        border-radius: 0 !important;
+        border-left: none !important;
+    }
+}
