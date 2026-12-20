@@ -14,7 +14,8 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "group_message_reads")
+@Table(name = "group_message_reads",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"group_id", "user_id"}))
 @Data
 @Builder
 @NoArgsConstructor

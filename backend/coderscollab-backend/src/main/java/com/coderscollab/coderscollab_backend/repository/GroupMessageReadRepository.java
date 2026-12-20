@@ -24,17 +24,26 @@ public interface GroupMessageReadRepository
 Optional<GroupMessageRead> findByGroupIdAndUserId(Long groupId, Long userId);
 
 
-    // Upsert last read timestamp
+    // Save "read up to now": update the row, insert it only the first time
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO group_message_reads
-            (group_id, user_id, last_read_at)
-        VALUES (:groupId, :userId, :now)
-        ON CONFLICT (group_id, user_id)
-        DO UPDATE SET last_read_at = :now
+        UPDATE group_message_reads
+        SET last_read_at = :now
+        WHERE group_id = :groupId AND user_id = :userId
         """, nativeQuery = true)
-    void upsertLastRead(
+    int updateLastRead(
+        @Param("groupId") Long groupId,
+        @Param("userId") Long userId,
+        @Param("now") LocalDateTime now);
+
+    @Modifying
+    @Transactional
+    @Query(value = """
+        INSERT INTO group_message_reads (group_id, user_id, last_read_at)
+        VALUES (:groupId, :userId, :now)
+        """, nativeQuery = true)
+    void insertLastRead(
         @Param("groupId") Long groupId,
         @Param("userId") Long userId,
         @Param("now") LocalDateTime now);

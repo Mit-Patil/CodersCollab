@@ -910,8 +910,10 @@ public class GroupService {
         assertMember(groupId, user.getId());
 
         // Use upsert (your existing working query)
-        messageReadRepository.upsertLastRead(
-            groupId, user.getId(), LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        if (messageReadRepository.updateLastRead(groupId, user.getId(), now) == 0) {
+            messageReadRepository.insertLastRead(groupId, user.getId(), now);
+        }
 
         // Fetch back the saved record to get exact timestamp
         LocalDateTime readAt = messageReadRepository
