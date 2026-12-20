@@ -150,7 +150,7 @@ export const sendGroupMessage = async (
 };
 
 export const sendGroupMedia = async (
-        token, groupId, file, replyToId = null) => {
+        token, groupId, file, replyToId = null, onProgress = null) => {
     const formData = new FormData();
     formData.append('file', file);
     if (replyToId) formData.append('replyToId', replyToId);
@@ -161,7 +161,8 @@ export const sendGroupMedia = async (
                 Authorization: `Bearer ${token}`,
                 'Content-Type': 'multipart/form-data'
             },
-            timeout: 60000
+            timeout: 120000,
+            onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round(e.loaded * 100 / e.total)); }
         });
     return response.data;
 };

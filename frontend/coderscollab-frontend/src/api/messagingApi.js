@@ -36,7 +36,7 @@ export const sendMessage = async (token, conversationId,
 };
 
 export const sendMedia = async (token, conversationId,
-        file, replyToId = null) => {
+        file, replyToId = null, onProgress = null) => {
     const formData = new FormData();
     formData.append('file', file);
     if (replyToId) formData.append('replyToId', replyToId);
@@ -46,7 +46,8 @@ export const sendMedia = async (token, conversationId,
                 Authorization: `Bearer ${token}`,
                 'Content-Type': 'multipart/form-data'
             },
-            timeout: 60000
+            timeout: 120000,
+            onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round(e.loaded * 100 / e.total)); }
         });
     return response.data;
 };

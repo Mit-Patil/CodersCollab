@@ -237,7 +237,7 @@ const CreatePost = () => {
                                         value={form.caption || ''}
                                         onChange={e => setForm(p => ({
                                             ...p, caption: e.target.value }))}
-                                        placeholder="Brief description of what this code does..."
+                                        placeholder="Short description..."
                                         className="input"
                                         style={{ fontSize: '13px' }}
                                     />

@@ -244,7 +244,7 @@ const MediaPanel = ({ messages, onClose, initialTab = 'media' }) => {
             </div>
 
             {/* Content */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
+            <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px' }}>
 
                 {/* Media grid */}
                 {tab === 'media' && (
@@ -933,6 +933,7 @@ const MessagingPage = () => {
     const [searching, setSearching]           = useState(false);
     const [groupContent, setGroupContent]     = useState('');
     const [groupSending, setGroupSending]     = useState(false);
+    const [uploadInfo, setUploadInfo] = useState(null);
     const [groupReplyTo, setGroupReplyTo]     = useState(null);
     const [groupEditingMsg, setGroupEditingMsg] = useState(null);
     const [groupContextMenu, setGroupContextMenu] = useState(null);
@@ -992,9 +993,11 @@ const MessagingPage = () => {
         setGroupSending(true);
         try {
             for (const file of files) {
+                setUploadInfo({ name: file.name, pct: 0, n: files.indexOf(file) + 1, total: files.length });
                 const msg = await sendGroupMedia(
                     token, activeGroupId, file,
-                    groupReplyTo?.id || null);
+                    groupReplyTo?.id || null,
+                    (pct) => setUploadInfo(u => (u ? { ...u, pct } : u)));
                 setGroupMessages(p =>
                     p.find(m => m.id === msg.id) ? p : [...p, msg]);
                 broadcastGroupMessage(msg, activeGroupId);
@@ -1021,6 +1024,7 @@ const MessagingPage = () => {
             console.error('Group file send:', err);
         } finally {
             setGroupSending(false);
+            setUploadInfo(null);
             e.target.value = '';
         }
     };
@@ -1438,7 +1442,9 @@ const MessagingPage = () => {
             setGroups(prev => {
                 if (prev.length === 0) return data;
                 // Merge: keep WS-updated lastMessageTime if it's newer
-                return data.map(fresh => {
+                return data.map(fresh0 => {
+                    const fresh = Number(activeGroupIdRef.current) === fresh0.id
+                        ? { ...fresh0, unreadCount: 0 } : fresh0;
                     const existing = prev.find(g => g.id === fresh.id);
                     if (!existing) return fresh;
                     const freshTime = new Date(
@@ -1916,8 +1922,10 @@ const MessagingPage = () => {
         setSending(true);
         try {
             for (const file of files) {
+                setUploadInfo({ name: file.name, pct: 0, n: files.indexOf(file) + 1, total: files.length });
                 const msg = await sendMedia(
-                    token, activeConvId, file, replyTo?.id || null);
+                    token, activeConvId, file, replyTo?.id || null,
+                    (pct) => setUploadInfo(u => (u ? { ...u, pct } : u)));
                 setMessages(p =>
                     p.find(m => m.id === msg.id) ? p : [...p, msg]);
                 onConvUpdate({ ...msg, senderUsername: user?.username });
@@ -1925,7 +1933,7 @@ const MessagingPage = () => {
             setReplyTo(null);
             setTimeout(() => scrollToBottom(true), 100);
         } catch (e) { console.error('File send:', e); }
-        finally { setSending(false); e.target.value = ''; }
+        finally { setSending(false); setUploadInfo(null); e.target.value = ''; }
     };
 
     const handleReply = (msg) => {
@@ -2510,7 +2518,7 @@ const MessagingPage = () => {
                     </div>
 
                     {/* List */}
-                    <div style={{ flex: 1, overflowY: 'auto' }}>
+                    <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
                         {activeTab === 'chats' ? (
                             convLoading ? (
                                 <div className="empty-state"
@@ -2605,12 +2613,30 @@ const MessagingPage = () => {
                     </div>
                 </div>
 
+                {uploadInfo && (
+                    <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)',
+                        bottom: 'calc(140px + env(safe-area-inset-bottom))', zIndex: 1000,
+                        background: 'var(--card-bg-solid)', border: '1px solid var(--border)',
+                        borderRadius: '12px', padding: '10px 14px', width: 'min(320px, 90vw)',
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.4)' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-primary)', marginBottom: '6px',
+                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {'⏳ Uploading ' + uploadInfo.name + (uploadInfo.total > 1 ? ' (' + uploadInfo.n + '/' + uploadInfo.total + ')' : '')}
+                        </div>
+                        <div style={{ height: '6px', background: 'var(--border)', borderRadius: '3px', overflow: 'hidden' }}>
+                            <div style={{ width: uploadInfo.pct + '%', height: '100%', background: 'var(--primary)', transition: 'width .2s' }} />
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                            {uploadInfo.pct >= 100 ? 'Processing...' : uploadInfo.pct + '%'}
+                        </div>
+                    </div>
+                )}
                 {/* ── RIGHT PANEL ── */}
                 <div style={{ flex: 1, display: isMobile && !chatOpen ? 'none' : 'flex',
                     flexDirection: isMobile ? 'column' : 'row',
                     gap: '0', overflow: 'hidden', minHeight: 0 }}>
                     {isMobile && chatOpen && (
-                        <div onClick={() => { setActiveConvId(null); setActiveGroupId(null); }}
+                        <div onClick={() => { activeGroupIdRef.current = null; setActiveConvId(null); setActiveGroupId(null); }}
                             style={{ padding: '8px 12px', fontSize: '14px', fontWeight: 600,
                                 color: 'var(--primary)', cursor: 'pointer', flexShrink: 0 }}>
                             ← Chats
@@ -3061,7 +3087,7 @@ const MessagingPage = () => {
                                             {/* Search results dropdown */}
                                             {msgSearchQuery && msgSearchResults.length > 0 && (
                                                 <div style={{ marginTop: '6px',
-                                                    maxHeight: '200px', overflowY: 'auto',
+                                                    maxHeight: '200px', overflowY: 'auto', overflowX: 'hidden',
                                                     background: 'var(--card-bg-solid)',
                                                     border: '1px solid var(--border)',
                                                     borderRadius: 'var(--radius-md)',
@@ -3144,7 +3170,7 @@ const MessagingPage = () => {
 
                                     {/* Group Messages */}
                                     <div style={{ flex: 1,
-                                        overflowY: 'auto',
+                                        overflowY: 'auto', overflowX: 'hidden',
                                         padding: '16px',
                                         display: 'flex',
                                         flexDirection: 'column',
@@ -3676,7 +3702,7 @@ const MessagingPage = () => {
                                                                 minHeight: '40px',
                                                                 maxHeight: '120px',
                                                                 lineHeight: '1.5',
-                                                                overflowY: 'auto',
+                                                                overflowY: 'auto', overflowX: 'hidden',
                                                                 fontFamily: 'var(--font-main)',
                                                                 display: 'block' }} />
                                                         {groupContent.length > MAX_MSG_LENGTH * 0.8 && (
@@ -3962,7 +3988,7 @@ const MessagingPage = () => {
                                                 {/* Search results dropdown */}
                                                 {msgSearchQuery && msgSearchResults.length > 0 && (
                                                     <div style={{ marginTop: '6px',
-                                                        maxHeight: '200px', overflowY: 'auto',
+                                                        maxHeight: '200px', overflowY: 'auto', overflowX: 'hidden',
                                                         background: 'var(--card-bg-solid)',
                                                         border: '1px solid var(--border)',
                                                         borderRadius: 'var(--radius-md)',
@@ -4022,7 +4048,7 @@ const MessagingPage = () => {
                                     {/* Messages */}
                                     <div ref={msgAreaRef}
                                         onScroll={handleMsgScroll}
-                                        style={{ flex: 1, overflowY: 'auto',
+                                        style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden',
                                             padding: '16px', display: 'flex',
                                             flexDirection: 'column',
                                             gap: '4px' }}>
@@ -4392,7 +4418,7 @@ const MessagingPage = () => {
                                                     minHeight: '40px',
                                                     maxHeight: '120px',
                                                     lineHeight: '1.5',
-                                                    overflowY: 'auto',
+                                                    overflowY: 'auto', overflowX: 'hidden',
                                                     fontFamily: 'var(--font-main)',
                                                     display: 'block' }} />
                                             {content.length > MAX_MSG_LENGTH * 0.8 && (
@@ -5144,7 +5170,7 @@ const MessagingPage = () => {
                         </div>
 
                         {/* List */}
-                        <div style={{ maxHeight: '380px', overflowY: 'auto' }}>
+                        <div style={{ maxHeight: '380px', overflowY: 'auto', overflowX: 'hidden' }}>
                             {(() => {
                                 const q = forwardSearch.toLowerCase();
                                 const all = forwardListSnapshot.filter(item =>
@@ -5361,7 +5387,7 @@ const MessagingPage = () => {
                         <div style={{ padding: '10px 16px',
                             borderBottom: '1px solid var(--border)',
                             background: 'var(--input-bg)',
-                            maxHeight: '80px', overflowY: 'auto' }}>
+                            maxHeight: '80px', overflowY: 'auto', overflowX: 'hidden' }}>
                             {bulkForwardMsgs.map(m => (
                                 <div key={m.id} style={{ fontSize: '11px',
                                     color: 'var(--text-muted)',
@@ -5389,7 +5415,7 @@ const MessagingPage = () => {
                         </div>
 
                         {/* Destination list */}
-                        <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                        <div style={{ maxHeight: '320px', overflowY: 'auto', overflowX: 'hidden' }}>
                             {bulkForwardSnapshot.map(item => {
                                 const itemKey = `${item.type}-${item.id}`;
                                 const sent = bulkForwardedTo[itemKey];
@@ -5559,7 +5585,7 @@ const MessagingPage = () => {
                         <div style={{ padding: '10px 16px',
                             borderBottom: '1px solid var(--border)',
                             background: 'var(--input-bg)',
-                            maxHeight: '80px', overflowY: 'auto' }}>
+                            maxHeight: '80px', overflowY: 'auto', overflowX: 'hidden' }}>
                             {bulkForwardMsgs1v1.map(m => (
                                 <div key={m.id} style={{ fontSize: '11px',
                                     color: 'var(--text-muted)', overflow: 'hidden',
@@ -5584,7 +5610,7 @@ const MessagingPage = () => {
                             ))}
                         </div>
 
-                        <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                        <div style={{ maxHeight: '320px', overflowY: 'auto', overflowX: 'hidden' }}>
                             {bulkForwardSnapshot1v1.map(item => {
                                 const itemKey = `${item.type}-${item.id}`;
                                 const sent = bulkForwardedTo1v1[itemKey];

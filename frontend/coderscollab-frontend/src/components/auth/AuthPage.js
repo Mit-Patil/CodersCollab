@@ -355,7 +355,7 @@ const AuthPage = ({ initialTab = 'login' }) => {
                 {/* Floating Badges */}
                 <div style={{ position: 'absolute', bottom: '60px',
                     left: '32px', zIndex: 5,
-                    display: 'flex', alignItems: 'center', gap: '6px',
+                    display: isMobile ? 'none' : 'flex', alignItems: 'center', gap: '6px',
                     background: 'rgba(255,255,255,0.08)',
                     border: '1px solid rgba(255,255,255,0.12)',
                     backdropFilter: 'blur(10px)',

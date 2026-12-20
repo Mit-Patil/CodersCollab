@@ -46,12 +46,11 @@ const ImageCarousel = ({ imageUrls, height = '400px' }) => {
 
     if (imageUrls.length === 1) {
         return (
-            <div style={{ width: '100%', height, overflow: 'hidden',
-                background: '#000', display: 'flex',
-                alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '100%', overflow: 'hidden', background: '#000',
+                display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <img src={`${asset(imageUrls[0])}`} alt="post"
-                    style={{ width: '100%', height: '100%',
-                        objectFit: 'contain', display: 'block' }} />
+                    style={{ maxWidth: '100%', maxHeight: height, width: 'auto',
+                        height: 'auto', display: 'block', objectFit: 'contain' }} />
             </div>
         );
     }

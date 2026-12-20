@@ -483,17 +483,17 @@ const UserProfile = () => {
             <div style={{ flex: 1, minWidth: 0 }}>
                 {posts.length > 0 && (
                     <div style={{
-                        display: 'flex', alignItems: 'center', gap: '8px',
+                        display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap',
                         marginBottom: '1rem', padding: '10px 14px',
                         background: 'var(--card-bg-solid)',
                         border: '1px solid var(--border)',
                         borderRadius: 'var(--radius-lg)',
                     }}>
                         <span style={{ fontSize: '12px', color: 'var(--text-muted)',
-                            fontWeight: '500', flexShrink: 0 }}>
+                            fontWeight: '500', flexShrink: 0, order: 1 }}>
                             Sort by
                         </span>
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <div style={isMobile ? { display: 'flex', gap: '6px', flexWrap: 'nowrap', overflowX: 'auto', order: 3, width: '100%', paddingBottom: '4px' } : { display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             {[
                                 { key: 'newest',    label: '🕐 Newest' },
                                 { key: 'oldest',    label: '📅 Oldest' },
@@ -504,7 +504,7 @@ const UserProfile = () => {
                                 <button key={opt.key}
                                     onClick={() => setSortBy(opt.key)}
                                     style={{
-                                        padding: '5px 12px', fontSize: '12px',
+                                        padding: '5px 12px', fontSize: '12px', flexShrink: 0, whiteSpace: 'nowrap',
                                         borderRadius: 'var(--radius-xl)',
                                         border: sortBy === opt.key
                                             ? '1px solid var(--primary)'
@@ -521,7 +521,7 @@ const UserProfile = () => {
                                 </button>
                             ))}
                         </div>
-                        <span style={{ marginLeft: 'auto', fontSize: '12px',
+                        <span style={{ marginLeft: 'auto', order: 2, fontSize: '12px',
                             color: 'var(--text-faint)' }}>
                             {posts.length} post{posts.length !== 1 ? 's' : ''}
                         </span>

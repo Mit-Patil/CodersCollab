@@ -449,7 +449,7 @@ const ActivityPage = () => {
                             <div style={{
                                 display: 'grid',
                                 gridTemplateColumns:
-                                    'repeat(auto-fill, minmax(180px, 1fr))',
+                                    'repeat(auto-fill, minmax(min(180px, 46%), 1fr))',
                                 gap: '8px',
                             }}>
                                 {likedPosts.map(post => (
