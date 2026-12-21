@@ -8,7 +8,9 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.PostConstruct;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
@@ -43,6 +45,15 @@ public class EmailService {
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(10000);
         this.http = RestClient.builder().requestFactory(factory).build();
+    }
+
+    /** One line at startup that shows which email route is active (never prints the key). */
+    @PostConstruct
+    void logSetup() {
+        boolean brevo = brevoApiKey != null && !brevoApiKey.isBlank();
+        log.info("Email route: {} | sender: [{}] | key length: {}",
+            brevo ? "Brevo API" : "SMTP fallback", fromEmail,
+            brevoApiKey == null ? 0 : brevoApiKey.length());
     }
 
     /** The reset flow needs the email, so a failure is reported to the caller. */
@@ -106,8 +117,13 @@ public class EmailService {
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientResponseException e) {
-            log.error("Brevo rejected the email: {} {}", e.getStatusCode(), e.getResponseBodyAsString());
-            throw new IllegalStateException("Email could not be sent");
+            String reason = e.getResponseBodyAsString();
+            if (reason.length() > 160) reason = reason.substring(0, 160);
+            log.error("Brevo rejected the email: {} {}", e.getStatusCode(), reason);
+            throw new IllegalStateException("Email could not be sent (Brevo " + e.getStatusCode().value() + ": " + reason + ")");
+        } catch (RestClientException e) {
+            log.error("Could not reach Brevo: {}", e.getMessage());
+            throw new IllegalStateException("Email could not be sent (" + e.getMessage() + ")");
         }
     }
 }
