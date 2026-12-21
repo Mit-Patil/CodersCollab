@@ -1,3 +1,4 @@
+import { isTokenValid } from '../utils/jwt';
 import { API_URL } from '../config';
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import axios from 'axios';
@@ -8,7 +9,13 @@ export const AuthProvider = ({ children }) => {
     const [token, setToken] = useState(() => {
         const oauthToken = new URLSearchParams(window.location.search).get('token');
         if (oauthToken) return oauthToken; // OAuth redirect — use URL token immediately
-        return localStorage.getItem('cc_token') || null;
+        const saved = localStorage.getItem('cc_token');
+        if (saved && !isTokenValid(saved)) {
+            localStorage.removeItem('cc_token');
+            localStorage.removeItem('cc_user');
+            return null;
+        }
+        return saved || null;
     });
 
     const [user, setUser] = useState(() => {

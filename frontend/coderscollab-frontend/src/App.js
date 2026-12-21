@@ -1,3 +1,4 @@
+import { isTokenValid } from './utils/jwt';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -42,6 +43,12 @@ const ProtectedRoute = ({ children, active = '' }) => {
     );
 };
 
+const PublicOnlyRoute = ({ children }) => {
+    const { token } = useAuth();
+    if (token && isTokenValid(token)) return <Navigate to="/home" replace />;
+    return children;
+};
+
 function App() {
     return (
         <AuthProvider>
@@ -50,8 +57,8 @@ function App() {
                     <Routes>
                         {/* Public — no sidebar */}
                         <Route path="/"        element={<Navigate to="/login"/>}/>
-                        <Route path="/login"   element={<AuthPage initialTab="login"/>}/>
-                        <Route path="/register" element={<AuthPage initialTab="register"/>}/>
+                        <Route path="/login"   element={<PublicOnlyRoute><AuthPage initialTab="login"/></PublicOnlyRoute>}/>
+                        <Route path="/register" element={<PublicOnlyRoute><AuthPage initialTab="register"/></PublicOnlyRoute>}/>
                         <Route path="/groups/join/:inviteCode" element={<GroupJoinPage/>}/>
                         <Route path="/complete-profile" element={<CompleteProfile/>}/>
                         <Route path="/admin"   element={<AdminPage/>}/>
