@@ -418,7 +418,7 @@ const DashboardTab = ({ token }) => {
                                     </div>
 
                                     {/* Content */}
-                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ flex: '1 1 170px', minWidth: 0 }}>
                                         <p style={{ margin: '0 0 2px', fontSize: '13px',
                                             fontWeight: '500',
                                             color: 'var(--text-primary)', overflow: 'hidden',
@@ -518,7 +518,7 @@ const DashboardTab = ({ token }) => {
                             </div>
 
                             {/* Name + verified */}
-                            <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ flex: '1 1 170px', minWidth: 0 }}>
                                 <p style={{ margin: 0, fontSize: '13px', fontWeight: '600',
                                     color: 'var(--text-primary)', display: 'flex',
                                     alignItems: 'center', gap: '4px' }}>
@@ -636,7 +636,7 @@ const UsersTab = ({ token }) => {
                             padding: '14px 16px',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '14px',
+                            gap: '10px 14px', flexWrap: 'wrap',
                             opacity: u.isBanned ? 0.7 : 1 }}>
 
                             {/* Avatar */}
@@ -663,7 +663,7 @@ const UsersTab = ({ token }) => {
                             </div>
 
                             {/* Info */}
-                            <div style={{ flex: 1,
+                            <div style={{ flex: '1 1 170px',
                                 minWidth: 0 }}>
                                 <div style={{ display: 'flex',
                                     alignItems: 'center',
@@ -704,12 +704,12 @@ const UsersTab = ({ token }) => {
                                         </span>
                                     )}
                                 </div>
-                                <div style={{ display: 'flex',
-                                    gap: '12px',
+                                <div style={{ display: 'flex', flexWrap: 'wrap',
+                                    gap: '2px 12px',
                                     marginTop: '3px' }}>
                                     <span style={{
                                         fontSize: '11px',
-                                        color: 'var(--text-faint)' }}>
+                                        color: 'var(--text-faint)', wordBreak: 'break-all' }}>
                                         {u.email}
                                     </span>
                                     <span style={{
@@ -1085,9 +1085,9 @@ const PostsTab = ({ token }) => {
                             padding: '14px 16px',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '14px' }}>
+                            gap: '10px 14px', flexWrap: 'wrap' }}>
 
-                            <div style={{ flex: 1,
+                            <div style={{ flex: '1 1 170px',
                                 minWidth: 0 }}>
                                 <div style={{
                                     display: 'flex',
@@ -1517,7 +1517,7 @@ const GroupsTab = ({ token }) => {
                             padding: '14px 16px',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '14px' }}>
+                            gap: '10px 14px', flexWrap: 'wrap' }}>
 
                             <div style={{
                                 width: '42px', height: '42px',
@@ -1541,7 +1541,7 @@ const GroupsTab = ({ token }) => {
                                 ) : '👥'}
                             </div>
 
-                            <div style={{ flex: 1,
+                            <div style={{ flex: '1 1 170px',
                                 minWidth: 0 }}>
                                 <div style={{
                                     display: 'flex',
@@ -1569,8 +1569,8 @@ const GroupsTab = ({ token }) => {
                                     )}
                                 </div>
                                 <div style={{
-                                    display: 'flex',
-                                    gap: '12px',
+                                    display: 'flex', flexWrap: 'wrap',
+                                    gap: '2px 12px',
                                     marginTop: '3px' }}>
                                     <span style={{
                                         fontSize: '11px',
@@ -1720,7 +1720,7 @@ const ReportsTab = ({ token }) => {
     return (
         <div>
             <div style={{ display: 'flex',
-                gap: '8px', marginBottom: '16px' }}>
+                flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
                 {['PENDING', 'RESOLVED', 'DISMISSED', ''].map(
                         s => (
                     <button key={s}
@@ -1799,7 +1799,7 @@ const ReportsTab = ({ token }) => {
                                 alignItems: 'flex-start',
                                 gap: '12px',
                                 flexWrap: 'wrap' }}>
-                                <div style={{ flex: 1,
+                                <div style={{ flex: '1 1 170px',
                                     minWidth: 0 }}>
                                     <div style={{
                                         display: 'flex',
@@ -2189,7 +2189,7 @@ const ReportsTab = ({ token }) => {
                                                     objectFit: 'cover' }} />
                                         ) : '👥'}
                                     </div>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ flex: '1 1 170px', minWidth: 0 }}>
                                         <p style={{ margin: '0 0 4px',
                                             fontSize: '16px', fontWeight: '700',
                                             color: 'var(--text-primary)' }}>
