@@ -168,11 +168,18 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
     // ── Handlers ───────────────────────────────────────
     const handleLike = async () => {
         if (likeLoading) return;
+        const prevLiked = liked;
+        const prevCount = likesCount;
+        setLiked(!prevLiked);
+        setLikesCount(prevCount + (prevLiked ? -1 : 1));
         setLikeLoading(true);
         try {
             const d = await toggleLike(token, post.id);
             setLiked(d.liked);
             setLikesCount(d.likesCount);
+        } catch {
+            setLiked(prevLiked);
+            setLikesCount(prevCount);
         } finally { setLikeLoading(false); }
     };
 
@@ -562,7 +569,7 @@ const PostCard = ({ post, onDeleted, onUpdated, hideComments = false,showPinBadg
 
             {/* ── Footer ── */}
             <div style={M.postFooter()}>
-                <button onClick={handleLike} disabled={likeLoading}
+                <button onClick={handleLike}
                     className="btn-icon"
                     style={{ color: liked ? 'var(--danger)'
                         : 'var(--text-muted)',
