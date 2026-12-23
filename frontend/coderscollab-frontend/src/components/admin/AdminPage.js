@@ -1,3 +1,4 @@
+import useIsMobile from '../../hooks/useIsMobile';
 import { API_URL, asset } from '../../config';
 // src/components/admin/AdminPage.jsx
 import React, { useState, useEffect, useCallback } from 'react';
@@ -200,6 +201,7 @@ const TableToolbar = ({ search, onSearch,
 // ── DASHBOARD TAB ─────────────────────────────────
 // ══════════════════════════════════════════════════
 const DashboardTab = ({ token }) => {
+    const isMobile = useIsMobile();
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -265,7 +267,7 @@ const DashboardTab = ({ token }) => {
 
             {/* Charts */}
             <div style={{ display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
+                gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
                 gap: '16px' }}>
 
                 {/* Signups chart */}
@@ -2577,6 +2579,7 @@ const stripCaption = (content) => {
 const AdminPage = () => {
     const { token, user } = useAuth();
     const [activeTab, setActiveTab] = useState('dashboard');
+    const isMobile = useIsMobile();
 
 
     // Redirect non-admins
@@ -2617,7 +2620,8 @@ const AdminPage = () => {
             <Sidebar active="Dashboard" />
 
             <div style={{ flex: 1, overflowY: 'auto',
-                padding: '1.5rem' }}>
+                minWidth: 0,
+                padding: isMobile ? '1rem 1rem calc(84px + env(safe-area-inset-bottom))' : '1.5rem' }}>
                 <div style={{ maxWidth: '1100px',
                     margin: '0 auto',
                     display: 'flex', flexDirection: 'column',
